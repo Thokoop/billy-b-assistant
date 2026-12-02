@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [Unreleased]
+
+### Changed
+
+- **Home Assistant Assist Conversations**: As with the AI voice providers, Billy listens again after every answer, not only when Home Assistant asks a follow-up question, so you can keep talking; the conversation ends when you stay quiet.
+- **Phone Pickup With Home Assistant Assist**: Lifting the phone's handset is answered with a short greeting ("Hello?" by default; change or empty it under Home Assistant → Voice satellite) in the voice of Home Assistant's preferred assistant, and the line stays open for more requests until you hang up or stay quiet.
+- **Faster Web Search**: Billy's web search asks its model for a quick answer (low reasoning effort), so spoken answers come back sooner. `WEB_SEARCH_REASONING_EFFORT` in `.env` changes it; empty keeps the model's default. With GPT-Live, a lookup that takes longer than a few seconds is noted for the voice, so Billy says it takes a moment if you speak meanwhile, and after six seconds of silence he says so by himself, once.
+
+### Fixed
+
+- **Asking for the News**: Asking for "the news" without a topic found no headlines with the default Google News source, so Billy fell back to a much slower web search. It now reads Google News' top stories. A topic none of your sources covers (such as general news with only the release feed left) is reported as such, so Billy searches the web straight away instead of reading out an unrelated feed; the same goes for weather and sports.
+
+---
+
 ## [2.9.0] — 2026-11-16
 
 ### Added

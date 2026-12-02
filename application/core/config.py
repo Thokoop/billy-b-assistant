@@ -190,6 +190,9 @@ REALTIME_AI_PROVIDER = os.getenv("REALTIME_AI_PROVIDER", "openai").strip().lower
 # REALTIME_AI_PROVIDER=home-assistant: Home Assistant's Assist pipeline answers
 # conversations and Billy is an ESPHome-protocol voice satellite on this port.
 HA_SATELLITE_PORT = int(os.getenv("HA_SATELLITE_PORT", "6053"))
+# Said in Home Assistant's voice when a device that greets (the phone's
+# handset) opens a conversation; empty for none.
+HA_SATELLITE_GREETING = os.getenv("HA_SATELLITE_GREETING", "Hello?").strip()
 
 # === Modes ===
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
@@ -439,6 +442,13 @@ WEB_SEARCH_MODEL = os.getenv("WEB_SEARCH_MODEL", "gpt-6-luna")
 WEB_SEARCH_CONTEXT_SIZE = os.getenv("WEB_SEARCH_CONTEXT_SIZE", "low").strip().lower()
 if WEB_SEARCH_CONTEXT_SIZE not in {"low", "medium", "high"}:
     WEB_SEARCH_CONTEXT_SIZE = "low"
+# The search model's reasoning effort: GPT-6 models default to "medium", which
+# costs seconds in a spoken answer; OpenAI suggests "low" for search.
+WEB_SEARCH_REASONING_EFFORT = (
+    os.getenv("WEB_SEARCH_REASONING_EFFORT", "low").strip().lower()
+)
+if WEB_SEARCH_REASONING_EFFORT not in {"", "minimal", "low", "medium", "high"}:
+    WEB_SEARCH_REASONING_EFFORT = "low"
 WEB_SEARCH_TIMEOUT_SECONDS = float(os.getenv("WEB_SEARCH_TIMEOUT_SECONDS", "20"))
 
 # === Camera Vision Config ===

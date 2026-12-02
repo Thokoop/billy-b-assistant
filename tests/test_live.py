@@ -1875,3 +1875,115 @@ def test_voice_prompt_asks_for_one_greeting_after_identification(live):
     assert 'One greeting, not two.' in voice
     voice, _ = live.provider.split_instructions('Be Billy', [{'name': 'get_mood'}])
     assert 'One greeting' not in voice
+
+
+@pytest.mark.parametrize(('delay', 'noted'), [(0.05, True), (0.0, False)])
+def test_slow_tool_gets_a_quiet_note_for_the_voice(live, monkeypatch, delay, noted):
+    monkeypatch.setattr(live.module, 'SLOW_TOOL_NOTE_SECONDS', 0.01)
+    monkeypatch.setattr(live.module, 'SLOW_TOOL_SPOKEN_SECONDS', 10.0)
+
+    async def run():
+        e, s = live.engine, live.session
+        e.tools = [{'name': 'web_search'}]
+
+        async def handler(name, args, call_id):
+            await asyncio.sleep(delay)
+            await s._ws_send_json({
+                'type': 'conversation.item.create',
+                'item': {
+                    'type': 'function_call_output',
+                    'call_id': call_id,
+                    'output': '{"ok": true}',
+                },
+            })
+
+        s.function_handler.handle.side_effect = handler
+        item = {
+            'type': 'function_call',
+            'name': 'web_search',
+            'arguments': '{"query": "news"}',
+            'call_id': 'c1',
+        }
+        await e.run_tool(item, 'r1')
+        await asyncio.sleep(0.03)  # a cancelled note must stay unsent
+        notes = [m for m in s.ws.sent if m['type'] == 'session.thinking.append']
+        if not noted:
+            assert notes == []
+            return
+        assert notes == [
+            {
+                'type': 'session.thinking.append',
+                'event_id': 'billy-progress-c1',
+                'delegation_id': None,
+                'content': notes[0]['content'],
+            }
+        ]
+        assert 'searching the web' in notes[0]['content']
+        # The note went out before the tool's result.
+        types = [m['type'] for m in s.ws.sent]
+        assert types.index('session.thinking.append') < types.index(
+            'response.item.create'
+        )
+
+    asyncio.run(run())
+
+
+def test_refused_progress_note_does_not_end_the_conversation(live):
+    async def run():
+        e = live.engine
+        await e.handle({
+            'type': 'error',
+            'error': {'message': 'not allowed', 'client_event_id': 'billy-progress-c1'},
+        })
+        assert e.progress_notes_off is True
+        with pytest.raises(RuntimeError, match='real failure'):
+            await e.handle({'type': 'error', 'error': {'message': 'real failure'}})
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize('speaking', [False, True])
+def test_a_long_tool_gets_one_spoken_update(live, monkeypatch, speaking):
+    monkeypatch.setattr(live.module, 'SLOW_TOOL_NOTE_SECONDS', 0.01)
+    monkeypatch.setattr(live.module, 'SLOW_TOOL_SPOKEN_SECONDS', 0.03)
+
+    async def run():
+        e, s = live.engine, live.session
+        e.tools = [{'name': 'web_search'}]
+        s.state.assistant_speaking = speaking
+
+        async def handler(name, args, call_id):
+            await asyncio.sleep(0.1)
+            await s._ws_send_json({
+                'type': 'conversation.item.create',
+                'item': {
+                    'type': 'function_call_output',
+                    'call_id': call_id,
+                    'output': '{"ok": true}',
+                },
+            })
+
+        s.function_handler.handle.side_effect = handler
+        item = {
+            'type': 'function_call',
+            'name': 'web_search',
+            'arguments': '{"query": "sports"}',
+            'call_id': 'c9',
+        }
+        await e.run_tool(item, 'r1')
+        spoken = [m for m in s.ws.sent if m['type'] == 'session.commentary.append']
+        if speaking:
+            assert spoken == []  # Billy is already talking
+            return
+        assert len(spoken) == 1
+        assert spoken[0]['event_id'] == 'billy-progress-spoken-c9'
+        assert spoken[0]['delegation_id'] is None
+        assert 'Still searching the web' in spoken[0]['content']
+        types = [m['type'] for m in s.ws.sent]
+        assert (
+            types.index('session.thinking.append')
+            < types.index('session.commentary.append')
+            < types.index('response.item.create')
+        )
+
+    asyncio.run(run())

@@ -818,6 +818,15 @@ def trigger_session_start(
                         from .wakeword import wake_word_phrase
 
                         session_options["wake_word_phrase"] = wake_word_phrase()
+                    elif (
+                        not opening_options
+                        and not plays_wake_up_clip()
+                        and config.HA_SATELLITE_GREETING
+                    ):
+                        from .devices import device_greets
+
+                        if device_greets(source):
+                            session_options["greeting"] = config.HA_SATELLITE_GREETING
                     session_instance = new_session(
                         interrupt_event=interrupt_event, **session_options
                     )

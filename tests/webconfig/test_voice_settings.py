@@ -463,3 +463,19 @@ def test_home_assistant_assist_needs_a_token_to_be_chosen(
     assert match
     assert (' disabled' in match[1]) is disabled
     assert match[2].strip() == label
+
+
+@pytest.mark.parametrize('offered', [(), ('ha-greeting',)])
+def test_greeting_setting_only_for_a_device_that_greets(offered):
+    app = Flask(__name__, template_folder=str(ROOT / 'application/webconfig/templates'))
+    with app.test_request_context('/settings'):
+        html = render_template(
+            'components/settings-form.html',
+            config={'REALTIME_AI_PROVIDER': 'home-assistant', 'HA_TOKEN': 'synthetic'},
+            settings_category='home-assistant',
+            device_offered=set(offered),
+        )
+    shown = 'name="HA_SATELLITE_GREETING"' in html
+    assert shown is bool(offered)
+    if shown:
+        assert 'value="Hello?"' in html  # the default, as in core.config

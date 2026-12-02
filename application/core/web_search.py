@@ -9,6 +9,7 @@ from .config import (
     OPENAI_API_KEY,
     WEB_SEARCH_CONTEXT_SIZE,
     WEB_SEARCH_MODEL,
+    WEB_SEARCH_REASONING_EFFORT,
     WEB_SEARCH_TIMEOUT_SECONDS,
 )
 from .logger import logger
@@ -67,12 +68,18 @@ def web_search(args: dict[str, Any]) -> dict[str, Any]:
         from openai import OpenAI
 
         client = OpenAI(api_key=OPENAI_API_KEY)
+        options: dict[str, Any] = {}
+        if WEB_SEARCH_REASONING_EFFORT:
+            # Empty leaves the model's default (another WEB_SEARCH_MODEL may
+            # not take an effort at all).
+            options["reasoning"] = {"effort": WEB_SEARCH_REASONING_EFFORT}
         response = client.responses.create(
             model=WEB_SEARCH_MODEL,
             tools=[tool],
             instructions=_ANSWER_STYLE,
             input=query,
             timeout=WEB_SEARCH_TIMEOUT_SECONDS,
+            **options,
         )
     except Exception as exc:
         logger.warning(f"Web search failed: {exc}", "🌐")

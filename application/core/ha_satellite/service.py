@@ -340,6 +340,12 @@ class SatelliteService:
         with contextlib.suppress(Exception):
             await self._call(self._server.stop_pipeline(), timeout=1.5)
 
+    async def greeting_url(self, text: str) -> str | None:
+        """``text`` in Home Assistant's voice (any loop; needs HA_TOKEN)."""
+        from .. import ha
+
+        return await ha.tts_url(text)
+
     # ----- announcements (service loop) -------------------------------------
 
     async def announce(self, request: VoiceAssistantAnnounceRequest) -> bool:

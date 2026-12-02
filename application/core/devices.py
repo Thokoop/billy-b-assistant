@@ -348,6 +348,22 @@ def device_handles_say(opening: dict) -> bool:
         return False
 
 
+def device_greets(source: str) -> bool:
+    """Whether a conversation the active device started opens with a greeting.
+
+    Home Assistant Assist only: lifting the phone's handset is answered with
+    HA_SATELLITE_GREETING. The fish (no ``greets``) starts listening at once.
+    """
+    greets = getattr(_active_device, "greets", None)
+    if not callable(greets):
+        return False
+    try:
+        return bool(greets(source))
+    except Exception as exc:
+        logger.warning(f"Device failed to say whether it greets: {exc}")
+        return False
+
+
 def start_active_device() -> bool:
     return start_device(_active_device)
 

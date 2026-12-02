@@ -88,6 +88,14 @@ class FakeService:
         self.audio = []
         self.stops = 0
         self.fail = None
+        self.greetings = []
+        self.greeting = 'http://ha.example:8123/api/tts_proxy/greeting.mp3'
+
+    async def greeting_url(self, text):
+        self.greetings.append(text)
+        if isinstance(self.greeting, Exception):
+            raise self.greeting
+        return self.greeting
 
     def attach(self, session):
         self.session = session
@@ -112,11 +120,14 @@ class FakeService:
         self.stops += 1
 
 
-def make_session(ha, service=None, hardware=None):
+def make_session(ha, service=None, hardware=None, autofollowup='never'):
+    # One question and answer unless a test says otherwise; the default
+    # ("auto": listen again after every answer) has tests of its own.
     return ha.session.HaAssistSession(
         interrupt_event=threading.Event(),
         service=service or FakeService(),
         hardware=hardware or FakeHardware(),
+        autofollowup=autofollowup,
     )
 
 
@@ -249,6 +260,50 @@ def test_wake_word_phrase_goes_with_the_first_run_only(ha):
     asyncio.run(scenario())
     # Home Assistant's setup wizard waits for it; follow-ups were not woken.
     assert service.phrases == ['Hey Billy', '']
+
+
+@pytest.mark.parametrize('autofollowup', ['auto', 'always'])
+def test_listens_again_after_an_answer_until_a_follow_up_stays_silent(ha, autofollowup):
+    service, hw = FakeService(), FakeHardware()
+    session = make_session(ha, service, hw, autofollowup=autofollowup)
+    E = ha.messages.VoiceAssistantEvent
+
+    async def scenario():
+        task = asyncio.create_task(session.start())
+        await listen(ha, session, service, hw)
+        answer(ha, session)  # Home Assistant did not ask a follow-up
+        await listen(ha, session, service, hw, run_index=1)
+        answer(ha, session)
+        await listen(ha, session, service, hw, run_index=2)
+        session.deliver_event(event(ha, E.RUN_START))
+        session.deliver_event(event(ha, E.ERROR, code='stt-no-text-recognized'))
+        await asyncio.wait_for(task, 2)
+
+    asyncio.run(scenario())
+    assert [conversation for conversation, _ in service.runs] == [
+        '',
+        'conv-1',
+        'conv-1',
+    ]
+    assert hw.errors == []
+    assert hw.states[-1] == 'idle'
+    assert not session.session_active.is_set()
+
+
+def test_no_answer_does_not_listen_again(ha):
+    service, hw = FakeService(), FakeHardware()
+    session = make_session(ha, service, hw, autofollowup='auto')
+    E = ha.messages.VoiceAssistantEvent
+
+    async def scenario():
+        task = asyncio.create_task(session.start())
+        await listen(ha, session, service, hw)
+        session.deliver_event(event(ha, E.RUN_START))
+        session.deliver_event(event(ha, E.RUN_END))
+        await asyncio.wait_for(task, 2)
+
+    asyncio.run(scenario())
+    assert len(service.runs) == 1
 
 
 def test_dory_mode_does_not_continue(ha):
@@ -443,7 +498,10 @@ def test_service_routes_a_real_turn_and_announcements(ha):
     assert service.start()
     hw = FakeHardware()
     session = ha.session.HaAssistSession(
-        interrupt_event=threading.Event(), service=service, hardware=hw
+        interrupt_event=threading.Event(),
+        service=service,
+        hardware=hw,
+        autofollowup='never',
     )
 
     async def home_assistant():
@@ -586,6 +644,7 @@ def test_phone_rings_and_plays_the_announcement_when_answered(
             service=fake,
             hardware=hw,
             announcement=opening['announcement'],
+            autofollowup='never',
         )
 
         async def conversation():
@@ -694,3 +753,120 @@ def test_run_ended_by_home_assistant_at_once_plays_no_error_sound(ha):
     session = make_session(ha, service, FakeHardware())
     asyncio.run(asyncio.wait_for(session.start(), 2))
     assert session.hardware.errors == ['pipeline refused']
+
+
+def greeting_session(ha, service, hw, greeting='Hello?'):
+    return ha.session.HaAssistSession(
+        interrupt_event=threading.Event(),
+        service=service,
+        hardware=hw,
+        autofollowup='never',
+        greeting=greeting,
+    )
+
+
+def test_phone_pickup_is_greeted_in_home_assistants_voice_then_listens(ha, monkeypatch):
+    played_urls = []
+    fake_decode(monkeypatch, ha, played_urls)
+    service, hw = FakeService(), FakeHardware()
+    session = greeting_session(ha, service, hw)
+
+    async def scenario():
+        task = asyncio.create_task(session.start())
+        await listen(ha, session, service, hw)
+        # The greeting was played before Billy asked Home Assistant to listen.
+        assert played_urls == [service.greeting]
+        answer(ha, session)
+        await asyncio.wait_for(task, 2)
+
+    asyncio.run(scenario())
+    assert service.greetings == ['Hello?']
+    assert hw.states[:2] == ['speaking', 'listening']
+    assert hw.errors == []
+
+
+@pytest.mark.parametrize('failure', [None, RuntimeError('no voice')])
+def test_greeting_that_cannot_be_spoken_still_listens(ha, monkeypatch, failure):
+    played_urls = []
+    fake_decode(monkeypatch, ha, played_urls)
+    service, hw = FakeService(), FakeHardware()
+    service.greeting = failure
+    session = greeting_session(ha, service, hw)
+
+    async def scenario():
+        task = asyncio.create_task(session.start())
+        await listen(ha, session, service, hw)
+        answer(ha, session)
+        await asyncio.wait_for(task, 2)
+
+    asyncio.run(scenario())
+    assert played_urls == []
+    assert len(service.runs) == 1
+    assert hw.errors == []
+
+
+def test_greeting_only_for_a_device_that_greets():
+    from conftest import definitions
+
+    calls = []
+    devices = definitions(
+        'application/core/devices.py',
+        ['device_greets'],
+        {'_active_device': None, 'logger': SimpleNamespace(warning=calls.append)},
+    )
+    assert devices.device_greets('handset') is False  # the fish
+
+    class Phone:
+        @staticmethod
+        def greets(source):
+            return source == 'handset'
+
+    namespace = {
+        '_active_device': Phone(),
+        'logger': SimpleNamespace(warning=calls.append),
+    }
+    devices = definitions('application/core/devices.py', ['device_greets'], namespace)
+    assert devices.device_greets('handset') is True
+    assert devices.device_greets('button') is False
+
+    class Broken:
+        def greets(self, source):
+            raise RuntimeError('boom')
+
+    namespace['_active_device'] = Broken()
+    devices = definitions('application/core/devices.py', ['device_greets'], namespace)
+    assert devices.device_greets('handset') is False
+    assert calls
+
+
+def test_greeting_uses_the_preferred_pipelines_voice():
+    from conftest import definitions
+
+    ha_api = definitions(
+        'application/core/ha.py', ['select_preferred_pipeline', 'tts_url_request'], {}
+    )
+    result = {
+        'preferred_pipeline': 'b',
+        'pipelines': [
+            {'id': 'a', 'tts_engine': 'tts.cloud'},
+            {
+                'id': 'b',
+                'tts_engine': 'tts.piper',
+                'tts_language': 'nl_NL',
+                'tts_voice': 'nl_NL-mls-medium',
+            },
+        ],
+    }
+    pipeline = ha_api.select_preferred_pipeline(result)
+    assert ha_api.tts_url_request(pipeline, 'Hallo?') == {
+        'engine_id': 'tts.piper',
+        'message': 'Hallo?',
+        'language': 'nl_NL',
+        'options': {'voice': 'nl_NL-mls-medium'},
+    }
+    assert ha_api.tts_url_request({'tts_engine': 'tts.cloud'}, 'Hi') == {
+        'engine_id': 'tts.cloud',
+        'message': 'Hi',
+    }
+    assert ha_api.select_preferred_pipeline({'pipelines': result['pipelines']}) == {}
+    assert ha_api.tts_url_request({}, 'Hi') is None  # no voice in the pipeline

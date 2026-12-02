@@ -59,6 +59,7 @@ def app_with_panel(monkeypatch, tmp_path):
         'context': lambda: {'delay': '7'},
         'blueprint': extra,
         'hide': ['motors', 'led', 'audio-devices', 'wakeword', 'mic-gain'],
+        'offer': ['ha-greeting'],
         'audio_test': {
             'open': lambda timeout: (True, ''),
             'close': lambda: None,
@@ -166,9 +167,9 @@ def test_fish_page_shows_all_hardware(monkeypatch):
 
         html = render_template_string(
             '{% for f in ["motors", "led"] %}{{ f in device_hidden }}{% endfor %}'
-            '{{ device_fixed_settings }}'
+            '{{ device_fixed_settings }}{{ "ha-greeting" in device_offered }}'
         )
-    assert html == 'FalseFalse{}'
+    assert html == 'FalseFalse{}False'
 
 
 def test_unknown_category_still_404(app_with_panel):
@@ -355,3 +356,9 @@ def test_panel_can_offer_its_own_volume_steps(monkeypatch):
     assert module._speaker_volume({'steps': ['x'], 'get': len, 'set': len}) is None
     assert module._speaker_volume({'steps': ['x', 'y']}) is None
     assert module._speaker_volume(True) is None
+
+
+def test_device_offers_the_home_assistant_greeting(app_with_panel):
+    app, _ = app_with_panel
+    html = app.test_client().get('/settings/home-assistant').text
+    assert 'name="HA_SATELLITE_GREETING"' in html

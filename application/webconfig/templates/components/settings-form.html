@@ -1673,6 +1673,26 @@
                                value="{{ config.get('HA_SATELLITE_PORT') or '6053' }}">
                     </div>
                 </div>
+                {% if "ha-greeting" in device_offered|default([]) %}
+                <div class="relative">
+                    <label for="HA_SATELLITE_GREETING"
+                           class="flex justify-between items-center text-sm text-zinc-300 relative">
+                        Greeting
+                        <span class="material-icons align-middle hover:text-cyan-400 cursor-pointer ml-1"
+                              onclick="toggleTooltip(this)">help_outline</span>
+                    </label>
+                    <div class="relative">
+                        <div data-tooltip>
+                            What Home Assistant says, in its own voice, when you lift the handset; then it listens.
+                            Leave empty to start listening straight away. Uses the voice of Home Assistant's
+                            preferred assistant and needs the token above.
+                        </div>
+                        <input type="text" maxlength="200" class="field mt-1"
+                               id="HA_SATELLITE_GREETING" name="HA_SATELLITE_GREETING"
+                               value="{{ config.get('HA_SATELLITE_GREETING', 'Hello?') }}">
+                    </div>
+                </div>
+                {% endif %}
                 <div class="text-sm text-zinc-300 space-y-2" id="ha-assist-setup">
                     <p>
                         {{ device_name|default('Billy') }} joins Home Assistant as a voice satellite. After saving and
