@@ -16,6 +16,28 @@ DEVICE_UPDATE_FIRST_DELAY_SECONDS = 120
 DEVICE_UPDATE_INTERVAL_SECONDS = 15 * 60
 
 
+def _repair_system_files():
+    """Heal system files of installations made by an older release.
+
+    Runs the selected release's code at every web start; the software updater
+    cannot do this, since it runs the installation root's older copy.
+    """
+    from core.logger import logger
+
+    from billy_runtime import wifi_service
+    from billy_runtime.paths import INSTALL_ROOT
+    from billy_runtime.system_packages import run
+
+    from .routes.system import repair_hosts_file
+
+    repair_hosts_file()
+    try:
+        if wifi_service.install(INSTALL_ROOT, run):
+            logger.info("Wi-Fi check now runs the selected release.")
+    except Exception as exc:  # the installation's own script keeps working
+        logger.warning(f"Wi-Fi check launcher not installed: {exc}")
+
+
 def _device_software_updates():
     """Check for device software updates once a day; the owner installs them.
 
@@ -150,11 +172,9 @@ def create_app() -> Flask:
         name="webconfig-mic-gain",
         daemon=True,
     ).start()
-    from .routes.system import repair_hosts_file
-
     threading.Thread(
-        target=repair_hosts_file,
-        name="webconfig-hosts-repair",
+        target=_repair_system_files,
+        name="webconfig-system-repair",
         daemon=True,
     ).start()
 

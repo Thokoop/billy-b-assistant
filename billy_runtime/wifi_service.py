@@ -18,9 +18,12 @@ is missing or wrong (no selection, an invalid id, no script, a script from
 before ``--project-root`` such as after a rollback, a syntax error) it runs
 the installation's own script, exactly as the unit did before.
 
-Installed by the system-component step of updates (as the Billy user, with
-``sudo -n`` for the two files); a failure there is logged and never stops an
-update, since the old script keeps working.
+Installed at every web start by the selected release
+(``webconfig.app._repair_system_files``), as the Billy user with ``sudo -n``
+for the two files, and by the system-component step of updates. The web start
+is what reaches older installations: their updater is the installation
+root's own copy, which does not have this module. A failure is logged and
+changes nothing, since the old script keeps working.
 """
 
 import re

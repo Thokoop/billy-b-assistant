@@ -182,3 +182,54 @@ def test_update_continues_when_the_launcher_cannot_be_installed(
     monkeypatch.setattr(wifi_service, 'install', refuse)
     updates._update_wifi_service(tmp_path)
     assert 'Wi-Fi check launcher not installed: sudo refused' in capsys.readouterr().out
+
+
+def load_web(monkeypatch):
+    # The web worker runs the selected release's code at every start; the
+    # updater runs the installation root's older copy and cannot install it.
+    import importlib.util
+    import sys
+    from types import ModuleType, SimpleNamespace
+    from unittest.mock import Mock
+
+    name = '_wifi_service_web_test'
+    spec = importlib.util.spec_from_file_location(
+        name, ROOT / 'application/webconfig/app/__init__.py'
+    )
+    web = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, name, web)
+    spec.loader.exec_module(web)
+    system = ModuleType(f'{name}.routes.system')
+    system.repair_hosts_file = Mock()
+    monkeypatch.setitem(sys.modules, system.__name__, system)
+    logger = SimpleNamespace(info=Mock(), warning=Mock())
+    monkeypatch.setitem(sys.modules, 'core.logger', SimpleNamespace(logger=logger))
+    return web, system, logger
+
+
+def test_web_start_installs_the_launcher_for_the_installation(monkeypatch):
+    from billy_runtime import paths, system_packages
+
+    web, system, logger = load_web(monkeypatch)
+    calls = []
+    monkeypatch.setattr(
+        wifi_service, 'install', lambda root, run: calls.append((root, run)) or True
+    )
+    web._repair_system_files()
+    system.repair_hosts_file.assert_called_once_with()
+    assert calls == [(paths.INSTALL_ROOT, system_packages.run)]
+    logger.info.assert_called_once_with('Wi-Fi check now runs the selected release.')
+
+
+def test_web_start_survives_a_launcher_failure(monkeypatch):
+    web, system, logger = load_web(monkeypatch)
+
+    def refuse(root, run):
+        raise RuntimeError('sudo refused')
+
+    monkeypatch.setattr(wifi_service, 'install', refuse)
+    web._repair_system_files()
+    system.repair_hosts_file.assert_called_once_with()
+    logger.warning.assert_called_once_with(
+        'Wi-Fi check launcher not installed: sudo refused'
+    )
