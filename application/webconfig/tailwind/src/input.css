@@ -1119,18 +1119,25 @@ button {
 .system-component-state { display: inline-flex; align-items: center; justify-content: flex-end; gap: .375rem; color: var(--color-ink-muted); white-space: nowrap; }
 .system-component-state > .material-icons { font-size: 1rem; flex-shrink: 0; }
 .system-component-state[data-state="installed"] { color: #6ee7b7; }
-.device-software-updates { grid-column: 1 / -1; display: grid; gap: .5rem; padding: .5rem 0 .25rem; }
-.device-software-updates[hidden] { display: none; }
-.device-software-updates-row { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; }
-.device-software-updates-row > label, .device-software-license { color: var(--color-ink); }
-.device-software-license { font-family: ui-monospace, monospace; }
+.device-software-updates { grid-column: 1 / -1; display: grid; gap: .5rem; padding: .25rem 0; }
+.device-software-updates[hidden], .device-software-updates [hidden] { display: none !important; }
+.device-software-license-row { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; }
+.device-software-license-row > label { font-size: .875rem; color: var(--color-ink); }
 .device-software-license-input { flex: 1 1 14rem; max-width: 20rem; font-family: ui-monospace, monospace; text-transform: uppercase; }
-.device-software-updates-message { flex: 1 1 12rem; min-width: 0; }
-.device-software-updates-message[data-state="available"] { color: #6ee7b7; }
+.device-software-hint { flex-basis: 100%; font-size: .75rem; color: var(--color-ink-muted); }
+.device-software-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; }
+.device-software-labels { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.25rem; min-width: 0; font-size: .75rem; color: var(--color-ink-muted); }
+.device-software-labels > span { display: inline-flex; align-items: center; gap: .25rem; }
+.device-software-value { color: var(--color-ink); }
+.device-software-license { font-family: ui-monospace, monospace; }
+.device-software-edit { display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: .375rem; color: var(--color-ink-muted); transition: color 150ms ease, background-color 150ms ease; }
+.device-software-edit:hover { color: var(--color-ink); background: rgb(255 255 255 / .08); }
+.device-software-edit:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.device-software-edit .material-icons { font-size: .875rem; }
+.device-software-updates-message > .material-icons { font-size: 1rem; }
+.device-software-updates-message[data-state="available"] { color: #fcd34d; }
 .device-software-updates-message[data-state="error"] { color: #fda4af; }
-.device-software-automatic { cursor: pointer; }
-.device-software-automatic input { accent-color: #10b981; }
-.device-software-updates [hidden] { display: none !important; }
+.device-software-actions { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
 .system-component-state:is([data-state="missing"], [data-state="damaged"], [data-state="outdated"], [data-state="configuration_needed"]) { color: #fcd34d; }
 .system-components-repair { margin-left: auto; flex-shrink: 0; max-width: 100%; }
 

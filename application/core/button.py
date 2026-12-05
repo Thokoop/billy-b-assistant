@@ -7,6 +7,7 @@ import threading
 import time
 from concurrent.futures import CancelledError
 
+from billy_runtime.paths import CODE_ROOT
 from billy_runtime.worker import progress as runtime_progress
 
 from . import audio, config, session_events
@@ -966,8 +967,11 @@ def _force_wifi_setup():
                 "sudo",
                 "-n",
                 "bash",
-                str(PROJECT_ROOT / "setup" / "wifi_check.sh"),
+                # This release's script, for the installation: one made
+                # before 2.9 keeps an old copy (billy_runtime/wifi_service.py).
+                str(CODE_ROOT / "setup" / "wifi_check.sh"),
                 "--force-offline",
+                f"--project-root={PROJECT_ROOT}",
             ],
             cwd=PROJECT_ROOT,
             check=True,

@@ -1008,6 +1008,8 @@ def _reload_core_config_if_env_changed() -> None:
 
 def _config_value_for_ui(key: str, config_module=None) -> str:
     config_module = config_module or core_config
+    if key == "SHOW_SUPPORT" and _device_software_hides_support():
+        return "false"
     value = getattr(config_module, key, "")
     # A bool from core.config would render as "True", which no template or
     # select option matches - they all compare against "true"/"false".
@@ -1344,6 +1346,17 @@ def software_rollback():
 DEVICE_SOFTWARE_MAX_BYTES = 64 * 1024**2
 
 
+def _device_software_hides_support() -> bool:
+    """Installed device software with "support": false hides Support Development."""
+    from billy_runtime.device_software import installed
+
+    try:
+        software = installed(PROJECT_ROOT)
+    except Exception:  # noqa: BLE001 - the support section is not worth an error
+        return False
+    return bool(software) and software.get('support') is False
+
+
 @bp.get('/software/device')
 def device_software_status():
     from billy_runtime import device_updates
@@ -1383,14 +1396,6 @@ def device_software_license():
     key = (request.get_json(silent=True) or {}).get('key', '')
     return _device_update_action(
         lambda updates: updates.set_license(PROJECT_ROOT, key) and None
-    )
-
-
-@bp.post('/software/device/automatic')
-def device_software_automatic():
-    enabled = bool((request.get_json(silent=True) or {}).get('enabled'))
-    return _device_update_action(
-        lambda updates: updates.set_automatic(PROJECT_ROOT, enabled) and None
     )
 
 
@@ -2437,6 +2442,8 @@ def auto_refresh_config():
 
         # Return updated config data
         config_data = {k: str(getattr(core_config, k, "")) for k in CONFIG_KEYS}
+        if _device_software_hides_support():
+            config_data["SHOW_SUPPORT"] = "false"
 
         # Add user profile information
         try:

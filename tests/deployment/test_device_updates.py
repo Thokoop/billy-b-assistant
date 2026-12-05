@@ -143,7 +143,7 @@ def test_nothing_happens_without_address_or_key(tmp_path, server, maker):
     device_software.install(package, root, '2.9.0')
     assert device_updates.status(root)['supported'] is False
     assert device_updates.due(root) is False
-    assert device_updates.run_scheduled(root, '2.9.0', hour=3) is None
+    assert device_updates.run_scheduled(root, '2.9.0') is None
     assert server.requests == []
 
 
@@ -223,35 +223,26 @@ def test_invalid_license_keys(root, key):
         device_updates.set_license(root, key)
 
 
-def test_scheduled_checks_and_night_installs(root, server, maker):
+def test_scheduled_checks_once_a_day_and_never_install(root, server, maker):
     device_updates.set_license(root, KEY)
     server.publish('1.1.0', build(maker, '1.1.0'))
-    restarts = []
 
-    # Daytime: checks, but does not install.
-    assert (
-        device_updates.run_scheduled(
-            root, '2.9.0', now=1000.0, hour=14, restart=lambda: restarts.append(1)
-        )
-        is None
-    )
+    found = device_updates.run_scheduled(root, '2.9.0', now=1000.0)
+    assert found['version'] == '1.1.0'
     assert device_updates.status(root)['update']['version'] == '1.1.0'
     checks = len(server.requests)
-    # Not due again within the interval.
-    device_updates.run_scheduled(root, '2.9.0', now=2000.0, hour=14)
+    # Not due again within a day, also not at night.
+    for later in (2000.0, 1000.0 + device_updates.CHECK_INTERVAL_SECONDS - 1):
+        assert device_updates.run_scheduled(root, '2.9.0', now=later) is None
     assert len(server.requests) == checks
-
-    # Automatic off: no install at night either.
-    device_updates.set_automatic(root, False)
-    assert device_updates.run_scheduled(root, '2.9.0', now=3000.0, hour=3) is None
-    assert device_software.installed(root)['version'] == '1.0.0'
-
-    device_updates.set_automatic(root, True)
-    installed = device_updates.run_scheduled(
-        root, '2.9.0', now=4000.0, hour=3, restart=lambda: restarts.append(1)
+    # A day later: checked again, and still only offered, never downloaded.
+    device_updates.run_scheduled(
+        root, '2.9.0', now=1000.0 + device_updates.CHECK_INTERVAL_SECONDS
     )
-    assert installed['version'] == '1.1.0'
-    assert restarts == [1]
+    assert len(server.requests) == checks + 1
+    assert all(request['action'] == 'check' for request in server.requests)
+    assert device_software.installed(root)['version'] == '1.0.0'
+    assert 'automatic' not in device_updates.status(root)
 
 
 def test_scheduled_round_keeps_errors_quiet(root, monkeypatch):
@@ -260,7 +251,7 @@ def test_scheduled_round_keeps_errors_quiet(root, monkeypatch):
 
     monkeypatch.setattr(device_updates.urllib.request, 'urlopen', down)
     device_updates.set_license(root, KEY)
-    assert device_updates.run_scheduled(root, '2.9.0', hour=3) is None
+    assert device_updates.run_scheduled(root, '2.9.0') is None
     assert 'Could not reach' in device_updates.status(root)['error']
 
 
@@ -302,11 +293,6 @@ def test_settings_routes(root, server, maker):
     assert checked.status_code == 200
     assert checked.json['updates']['update']['version'] == '1.1.0'
 
-    off = client.post(
-        '/software/device/automatic', json={'enabled': False}, headers=headers
-    )
-    assert off.json['updates']['automatic'] is False
-
     updated = client.post('/software/device/update', headers=headers)
     assert updated.status_code == 200
     assert updated.json['installed']['version'] == '1.1.0'
@@ -317,9 +303,8 @@ def test_settings_routes(root, server, maker):
 def test_updates_over_the_internet_never_replace_the_signer(root, server):
     device_updates.set_license(root, KEY)
     server.publish('1.1.0', build(Ed25519PrivateKey.generate(), '1.1.0'))
-    # Neither at night nor by hand: no confirmation path over the internet.
-    assert device_updates.run_scheduled(root, '2.9.0', hour=3) is None
-    assert 'signed by its maker' in device_updates.status(root)['error']
+    # Offered, but refused on install: no confirmation path over the internet.
+    assert device_updates.run_scheduled(root, '2.9.0')['version'] == '1.1.0'
     with pytest.raises(device_updates.UpdateError, match='signed by its maker'):
         device_updates.install(root, '2.9.0')
     assert device_software.installed(root)['version'] == '1.0.0'

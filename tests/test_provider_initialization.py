@@ -312,7 +312,9 @@ def test_web_factory_and_server_initialize_before_profiles_routes_and_background
             # The route blueprints plus the theme's assets (app/theme.py).
             assert len(app.blueprints) == 10
             assert 'theme' in app.blueprints
+            # Version refresh, mic gain, hosts repair, device software updates.
             assert events == [
+                'background',
                 'background',
                 'background',
                 'background',
@@ -326,6 +328,7 @@ def test_web_factory_and_server_initialize_before_profiles_routes_and_background
         app = server.normal_app()
         assert events == [
             'profile',
+            'background',
             'background',
             'background',
             'background',

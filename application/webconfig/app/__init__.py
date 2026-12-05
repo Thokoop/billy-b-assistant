@@ -17,7 +17,7 @@ DEVICE_UPDATE_INTERVAL_SECONDS = 15 * 60
 
 
 def _device_software_updates():
-    """Check for device software updates; install them at night when allowed.
+    """Check for device software updates once a day; the owner installs them.
 
     Does nothing (and contacts nobody) unless the installed device software
     names an update address and a license key is entered; see
@@ -27,22 +27,15 @@ def _device_software_updates():
 
     from billy_runtime import device_updates
 
-    from .routes.misc import _restart_billy_services_in_background
     from .state import PROJECT_ROOT, get_current_version
 
     time.sleep(DEVICE_UPDATE_FIRST_DELAY_SECONDS)
     while True:
         try:
-            installed = device_updates.run_scheduled(
-                PROJECT_ROOT,
-                get_current_version(),
-                restart=_restart_billy_services_in_background,
-            )
-            if installed:
+            update = device_updates.run_scheduled(PROJECT_ROOT, get_current_version())
+            if update:
                 logger.info(
-                    f"Device software updated automatically: "
-                    f"{installed['title']} {installed['version']}; restarting",
-                    "🔌",
+                    f"Device software update available: {update['version']}", "🔌"
                 )
         except Exception as exc:  # the loop must survive anything
             logger.warning(f"Device software update check failed: {exc}")

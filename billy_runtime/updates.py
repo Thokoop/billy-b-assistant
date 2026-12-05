@@ -393,6 +393,18 @@ def share_data(source, root):
         local.symlink_to(target, target_is_directory=True)
 
 
+def _update_wifi_service(root):
+    """Let the Wi-Fi check run the selected release's script; never fatal."""
+    from . import wifi_service
+    from .system_packages import run
+
+    try:
+        if wifi_service.install(root, run):
+            print('Wi-Fi check now runs the selected release.', flush=True)
+    except Exception as exc:  # noqa: BLE001 - the installed script keeps working
+        print(f'Wi-Fi check launcher not installed: {exc}', flush=True)
+
+
 def install_components(source, root, *, repair=False):
     from .system_packages import ensure
 
@@ -400,6 +412,7 @@ def install_components(source, root, *, repair=False):
         save_job(root, state='installing_packages', message=message)
 
     ensure(source, root, progress, repair=repair)
+    _update_wifi_service(root)
     save_job(
         root,
         state='preparing',

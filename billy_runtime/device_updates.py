@@ -21,7 +21,7 @@ Errors answer with a 4xx/5xx status and ``{"error": "<message for people>"}``.
 ``id`` is a hash of the Pi's serial number: the server can tie a license to
 one Billy without learning the serial itself.
 
-State (license key, automatic updates, last check) lives in
+State (license key, last check, the update found) lives in
 ``<install root>/state/device-software/updates.json``, apart from ``.env`` so a
 settings save never touches it.
 """
@@ -46,9 +46,7 @@ from .storage import atomic_write, transaction
 STATE = Path('state') / 'device-software' / 'updates.json'
 LICENSE = re.compile(r'[A-Z0-9][A-Z0-9-]{6,62}[A-Z0-9]')
 TIMEOUT_SECONDS = 20
-CHECK_INTERVAL_SECONDS = 6 * 3600
-# Automatic installs happen at night (local time) and restart Billy.
-AUTOMATIC_HOURS = range(3, 5)
+CHECK_INTERVAL_SECONDS = 24 * 3600  # one small request a day per Billy
 MAX_BYTES = 64 * 1024**2
 SERIAL_SOURCES = (
     '/proc/device-tree/serial-number',
@@ -141,7 +139,6 @@ def status(root=None):
     return {
         'supported': bool(address),
         'license': f'…{key[-4:]}' if key else '',
-        'automatic': state.get('automatic', True),
         'checked_at': state.get('checked_at'),
         'update': state.get('update') if address else None,
         'error': state.get('error') if address else None,
@@ -153,11 +150,6 @@ def set_license(root, key):
     key = normalize_license(key)
     # A new key invalidates what the old one was told.
     save_state(root, license_key=key, update=None, error=None, checked_at=None)
-    return status(root)
-
-
-def set_automatic(root, enabled):
-    save_state(root, automatic=bool(enabled))
     return status(root)
 
 
@@ -320,25 +312,17 @@ def due(root=None, *, now=None):
     return checked is None or not 0 <= now - checked < CHECK_INTERVAL_SECONDS
 
 
-def run_scheduled(root=None, core_version=None, *, now=None, hour=None, restart=None):
-    """One background round: check when due; install at night when automatic.
+def run_scheduled(root=None, core_version=None, *, now=None):
+    """One background round: check when due, so the page can offer the update.
 
-    ``restart`` is called after an automatic install. Returns the installed
-    manifest, or None. Errors are kept in the state, not raised.
+    Never installs: as with Billy's own updates, the owner clicks Install
+    update. Returns the update found by this round, or None. Errors are kept
+    in the state, not raised.
     """
     now = time.time() if now is None else now
-    hour = time.localtime(now).tm_hour if hour is None else hour
-    state = load_state(root)
+    if not due(root, now=now):
+        return None
     try:
-        if due(root, now=now):
-            check(root, core_version, now=now)
-            state = load_state(root)
-        update = state.get('update')
-        if not (update and state.get('automatic', True) and hour in AUTOMATIC_HOURS):
-            return None
-        installed = install(root, core_version, now=now)
+        return check(root, core_version, now=now)
     except UpdateError:
         return None
-    if restart:
-        restart()
-    return installed

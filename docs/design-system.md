@@ -526,6 +526,14 @@ and rotates its chevron.
   `optional` state ("Not installed (optional)"), with their description under
   the name and a `button-small` secondary emerald Install button in the state
   cell. Never a warning colour: nothing is wrong.
+- The Device software row with updates over the internet spans both columns
+  below it (`.device-software-updates`): a summary line in the style of
+  Billy's own Installed/Latest labels (`text-xs`, muted labels, ink values),
+  an icon-only Check button and, when an update is available, the amber
+  `primary-action bg-amber-600` Install button; the row's state turns
+  `outdated`. The available message is amber with `new_releases`, an error
+  rose with `error_outline`. Without a key, the key field and Save key replace
+  the summary.
 - **Editable rows with column labels** (phone numbers): fields side by side
   in a `flex gap-4` row, with one header line above the list in
   `text-xs text-zinc-400` whose spans take the fields' widths. Hide the header

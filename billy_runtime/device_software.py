@@ -36,6 +36,10 @@ key: the trust starts with the first device software installed.
 
 Signed device software may also name ``"updates": "https://…"``, the address
 Billy asks for newer versions (billy_runtime/device_updates.py).
+
+``"support": false`` hides the Support Development section of the web
+interface while the device software is installed (``SHOW_SUPPORT`` stays as
+it is in ``.env``).
 """
 
 from __future__ import annotations
@@ -103,6 +107,11 @@ def _manifest(data, name=None):
                 'device.json names an update address without a signing key'
             )
         manifest['updates'] = updates
+    if 'support' in data:
+        if not isinstance(data['support'], bool):
+            raise ValueError('device.json "support" must be true or false')
+        if not data['support']:
+            manifest['support'] = False
     return manifest
 
 

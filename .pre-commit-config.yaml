@@ -1,6 +1,37 @@
+# One-time setup:
+#   python3 -m venv .venv-tests
+#   .venv-tests/bin/pip install --require-hashes --only-binary=:all: -r tests/requirements.txt
+#   pip install pre-commit   (or: brew install pre-commit)
+#   pre-commit install --hook-type pre-commit --hook-type pre-push
+#
+# Every commit: ruff on the changed files. Every push: the same Python and UI
+# regressions as the GitHub workflow, so a failing tag never reaches GitHub.
+# Skip once with `git push --no-verify`.
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.12.3
     hooks:
       - id: ruff
       - id: ruff-format
+  - repo: local
+    hooks:
+      - id: python-regressions
+        name: Python regressions
+        entry: .venv-tests/bin/python -m pytest -q -x
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+      - id: ui-regressions
+        name: UI regressions
+        # The files regression.yml runs; other *.cjs files need a local setup.
+        entry: >-
+          node --test tests/bluetooth/test_ui.cjs tests/webconfig/test_restart.cjs
+          tests/webconfig/test_updates.cjs tests/webconfig/test_release_channels.cjs
+          tests/webconfig/test_logs.cjs tests/webconfig/test_live.cjs
+          tests/webconfig/test_badges.cjs tests/webconfig/test_settings_navigation.cjs
+          tests/webconfig/test_wifi_onboarding_button.cjs
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

@@ -147,7 +147,6 @@ def device_app(root, version='v2.8.0'):
             'install_device_software',
             '_device_update_action',
             'device_software_license',
-            'device_software_automatic',
             'device_software_check',
             'device_software_update',
         ],
@@ -409,3 +408,42 @@ def test_upload_route_asks_before_replacing_the_signer(tmp_path, keys):
     assert confirmed.status_code == 200
     assert confirmed.json['installed']['version'] == '2.0.0'
     assert not list((root / 'state').glob('device-software-*'))
+
+
+def support_config(root):
+    from types import SimpleNamespace
+
+    from conftest import definitions
+
+    namespace = definitions(
+        'application/webconfig/app/routes/system.py',
+        ['_device_software_hides_support', '_config_value_for_ui'],
+        {'PROJECT_ROOT': root},
+    )
+    settings = SimpleNamespace(SHOW_SUPPORT=True)
+    return lambda: namespace._config_value_for_ui('SHOW_SUPPORT', settings)
+
+
+@pytest.mark.parametrize(
+    'support, shown', [(None, 'true'), (True, 'true'), (False, 'false')]
+)
+def test_device_software_may_hide_the_support_section(tmp_path, support, shown):
+    root = tmp_path / 'root'
+    show_support = support_config(root)
+    assert show_support() == 'true'  # nothing installed: .env decides
+    manifest = {'name': 'demo', 'version': '1.2.0'}
+    if support is not None:
+        manifest['support'] = support
+    device_software.install(package(tmp_path, manifest=manifest), root)
+    assert device_software.installed(root).get('support', True) is (
+        support is not False
+    )
+    assert show_support() == shown
+
+
+def test_support_field_must_be_true_or_false(tmp_path):
+    path = package(
+        tmp_path, manifest={'name': 'demo', 'version': '1.2.0', 'support': 'no'}
+    )
+    with pytest.raises(ValueError, match='"support" must be true or false'):
+        device_software.install(path, tmp_path / 'root')
