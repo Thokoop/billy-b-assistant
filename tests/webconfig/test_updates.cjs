@@ -269,3 +269,21 @@ test('component versions are rendered as text and refresh preserves disclosure s
  h.elements.get('toggle-component-details').click();
  assert.equal(panel.hidden,true);
 });
+
+test('Install from file is offered only while no license key is saved',async()=>{
+ const h=setup();
+ const show=async(updates)=>{
+  h.status={packages:{state:'ready',repairable:false,components:[{name:'ffmpeg',state:'installed'}]},job:{},
+   installed:{name:'phone',title:'Phone',version:'1.0.5'},updates};
+  h.ctx.BillyVersionUI.refresh();await flush();
+  const rows=h.elements.get('system-packages-details').children;
+  return rows[rows.length-1].children[1].children[2];
+ };
+ let install=await show({supported:true,license:'',file_install:true});
+ assert.equal(install.textContent,'upload_fileInstall from file');assert.notEqual(install.hidden,true);
+ install=await show({supported:true,license:'…QECU',file_install:false});
+ assert.equal(install.hidden,true);
+ // An older Billy's answer without the field keeps the button.
+ install=await show({supported:false,license:''});
+ assert.equal(install.hidden,false);
+});

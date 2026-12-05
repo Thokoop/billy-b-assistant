@@ -308,3 +308,42 @@ def test_updates_over_the_internet_never_replace_the_signer(root, server):
     with pytest.raises(device_updates.UpdateError, match='signed by its maker'):
         device_updates.install(root, '2.9.0')
     assert device_software.installed(root)['version'] == '1.0.0'
+
+
+def test_a_license_key_stops_installs_from_a_file(root, maker, tmp_path):
+    from test_device_software import device_app
+
+    client = device_app(root, version='v2.9.0')
+    headers = {'X-Billy-Update': '1'}
+    package = tmp_path / 'next.tar.gz'
+    package.write_bytes(build(maker, '1.1.0'))
+
+    def upload():
+        with package.open('rb') as file:
+            return client.post(
+                '/software/device',
+                data={'file': (file, 'next.tar.gz')},
+                headers=headers,
+            )
+
+    assert client.get('/software/device').json['updates']['file_install'] is True
+    client.post('/software/device/license', json={'key': KEY}, headers=headers)
+    assert device_updates.blocks_file_installs(root)
+    assert client.get('/software/device').json['updates']['file_install'] is False
+    refused = upload()
+    assert refused.status_code == 403
+    assert 'Remove the license key' in refused.json['error']
+    assert device_software.installed(root)['version'] == '1.0.0'
+    # Removing the key (saving it empty) allows a file again.
+    client.post('/software/device/license', json={'key': ''}, headers=headers)
+    assert upload().json['installed']['version'] == '1.1.0'
+
+
+def test_a_key_without_online_updates_does_not_stop_files(tmp_path, maker):
+    root = tmp_path / 'root'
+    package = tmp_path / 'plain.tar.gz'
+    package.write_bytes(build(maker, '1.0.0', updates=None))
+    device_software.install(package, root, '2.9.0')
+    device_updates.save_state(root, license_key=KEY)
+    assert not device_updates.blocks_file_installs(root)
+    assert device_updates.status(root)['file_install'] is True

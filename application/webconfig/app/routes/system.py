@@ -1431,8 +1431,16 @@ def install_device_software():
     # Browsers cannot submit this custom header from a cross-site HTML form.
     if request.headers.get('X-Billy-Update') != '1':
         return jsonify(error='Reload the settings page before installing'), 403
+    from billy_runtime import device_updates
     from billy_runtime.device_software import SignerMismatch, install
 
+    if device_updates.blocks_file_installs(PROJECT_ROOT):
+        return jsonify(
+            error=(
+                'This device software updates online with its license key. '
+                'Remove the license key to install a file.'
+            )
+        ), 403
     # Set only after the page asked the owner to confirm (see SignerMismatch).
     replace_signer = request.form.get('replace') == '1'
     upload = request.files.get('file')

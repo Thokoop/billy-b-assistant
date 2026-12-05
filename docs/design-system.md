@@ -643,7 +643,9 @@ function ("Phone line", "Display"), not the part inside the device.
 Device software itself is installed from a file: the last row of the System
 components details ("Device software", the installed name and version, and a
 `button-small` secondary emerald "Install from file"), deliberately out of
-sight until the details are opened.
+sight until the details are opened. While a license key is saved for software
+that updates online, the button is hidden (its updates come from the server);
+saving the key empty brings it back.
 
 ### 4.4 Checklist for a change touching the UI
 

@@ -267,9 +267,10 @@
             }
         };
         const saveLicense = () => run(licenseSave, '/software/device/license', {key: licenseInput.value}, () => {
+            const removed = !licenseInput.value.trim();
             licenseInput.value = '';
             parts.editing = false;
-            showNotification('License key saved.', 'success', 3000);
+            showNotification(removed ? 'License key removed.' : 'License key saved.', 'success', 3000);
         });
         licenseSave.addEventListener('click', saveLicense);
         licenseInput.addEventListener('keydown', (event) => {
@@ -329,12 +330,17 @@
             deviceSoftwareRow.status.dataset.state = outdated ? 'outdated' : 'installed';
             deviceSoftwareRow.icon.textContent = outdated ? 'system_update_alt' : 'check_circle';
         }
+        // With a license key the software comes only from its update server
+        // (billy_runtime/device_updates.py blocks_file_installs).
+        deviceSoftwareRow.install.hidden = info?.file_install === false;
         parts.panel.hidden = !(deviceSoftware && info?.supported);
         if (parts.panel.hidden) return;
         const hasKey = !!info.license;
         const editing = !hasKey || parts.editing;
         parts.licenseRow.hidden = !editing;
-        parts.licenseHint.hidden = hasKey;
+        parts.licenseHint.textContent = hasKey
+            ? 'Save it empty to remove the key; Install from file is then available again.'
+            : 'Enter the license key to get updates.';
         parts.licenseCancel.hidden = !hasKey;
         parts.summary.hidden = editing;
         parts.licenseShown.textContent = info.license || '';

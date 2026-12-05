@@ -21,6 +21,10 @@ Errors answer with a 4xx/5xx status and ``{"error": "<message for people>"}``.
 ``id`` is a hash of the Pi's serial number: the server can tie a license to
 one Billy without learning the serial itself.
 
+While a license key is saved for device software with an update address,
+Settings → Software offers no Install from file and the upload is refused
+(``blocks_file_installs``); removing the key (saving it empty) allows it again.
+
 State (license key, last check, the update found) lives in
 ``<install root>/state/device-software/updates.json``, apart from ``.env`` so a
 settings save never touches it.
@@ -143,7 +147,18 @@ def status(root=None):
         'update': state.get('update') if address else None,
         'error': state.get('error') if address else None,
         'installed_at': state.get('installed_at'),
+        'file_install': not (address and key),
     }
+
+
+def blocks_file_installs(root=None):
+    """True while the device software updates online with a saved license key.
+
+    It then comes only from its update server; a file (a copy of someone
+    else's, say) is refused until the owner removes the key.
+    """
+    _, address = _source(root)
+    return bool(address and load_state(root).get('license_key'))
 
 
 def set_license(root, key):
