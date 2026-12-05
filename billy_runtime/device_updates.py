@@ -12,7 +12,8 @@ Protocol: a POST of JSON to the address.
 
     {"action": "check", "device": "<name>", "version": "<installed>",
      "core": "<Billy version>", "id": "<device id>", "key": "<license key>"}
-    → {"update": {"version", "core", "size", "sha256"}} or {"update": null}
+    → {"update": {"version", "core", "size", "sha256"}} or {"update": null},
+      optionally with "license": {"devices": <in use>, "max_devices": <allowed>}
 
     the same with "action": "download" and "version": "<wanted version>"
     → the package file
@@ -135,6 +136,30 @@ def _source(root):
     return manifest, manifest.get('updates')
 
 
+def license_hint(key):
+    """The key as the page shows it: first and last group (TFT-ABCD-…-WXYZ)."""
+    if not key:
+        return ''
+    parts = key.split('-')
+    if len(parts) >= 3:
+        return f'{parts[0]}-{parts[1]}-…-{parts[-1]}'
+    return f'{key[:4]}…{key[-4:]}' if len(key) > 8 else f'…{key[-4:]}'
+
+
+def _license_usage(data):
+    """{"devices", "max_devices"} from a check answer, or None."""
+    usage = data.get('license') if isinstance(data, dict) else None
+    if not isinstance(usage, dict):
+        return None
+    try:
+        devices, allowed = int(usage['devices']), int(usage['max_devices'])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (0 <= devices <= 1000 and 1 <= allowed <= 1000):
+        return None
+    return {'devices': devices, 'max_devices': allowed}
+
+
 def status(root=None):
     """What the settings page shows about updates over the internet."""
     manifest, address = _source(root)
@@ -142,7 +167,8 @@ def status(root=None):
     key = state.get('license_key') or ''
     return {
         'supported': bool(address),
-        'license': f'…{key[-4:]}' if key else '',
+        'license': license_hint(key),
+        'devices': state.get('license_devices') if address and key else None,
         'checked_at': state.get('checked_at'),
         'update': state.get('update') if address else None,
         'error': state.get('error') if address else None,
@@ -164,7 +190,14 @@ def blocks_file_installs(root=None):
 def set_license(root, key):
     key = normalize_license(key)
     # A new key invalidates what the old one was told.
-    save_state(root, license_key=key, update=None, error=None, checked_at=None)
+    save_state(
+        root,
+        license_key=key,
+        update=None,
+        error=None,
+        checked_at=None,
+        license_devices=None,
+    )
     return status(root)
 
 
@@ -262,7 +295,13 @@ def check(root=None, core_version=None, *, now=None):
     except UpdateError as exc:
         save_state(root, checked_at=now, error=str(exc))
         raise
-    save_state(root, checked_at=now, update=update, error=None)
+    save_state(
+        root,
+        checked_at=now,
+        update=update,
+        error=None,
+        license_devices=_license_usage(data),
+    )
     return update
 
 

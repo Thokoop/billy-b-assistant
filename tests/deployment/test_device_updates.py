@@ -64,6 +64,7 @@ class Server:
         self.requests = []
         self.licenses = {KEY: None}
         self.tamper = None
+        self.usage = None
 
     def publish(self, version, data):
         self.packages[version] = data
@@ -97,7 +98,10 @@ class Server:
                     'size': len(data),
                     'sha256': hashlib.sha256(data).hexdigest(),
                 }
-            return io.BytesIO(json.dumps({'update': update}).encode())
+            answer = {'update': update}
+            if self.usage is not None:
+                answer['license'] = self.usage
+            return io.BytesIO(json.dumps(answer).encode())
         data = self.packages[payload['version']]
         return io.BytesIO(self.tamper(data) if self.tamper else data)
 
@@ -152,7 +156,7 @@ def test_check_and_install_an_update(root, server, maker):
     with pytest.raises(device_updates.UpdateError, match='license key'):
         device_updates.check(root, '2.9.0')
     device_updates.set_license(root, ' tft-abcd-efgh-jklm ')
-    assert device_updates.status(root)['license'] == '…JKLM'
+    assert device_updates.status(root)['license'] == 'TFT-ABCD-…-JKLM'
 
     assert device_updates.check(root, '2.9.0') is None
     server.publish('1.1.0', build(maker, '1.1.0'))
@@ -284,7 +288,7 @@ def test_settings_routes(root, server, maker):
     bad = client.post('/software/device/license', json={'key': '!'}, headers=headers)
     assert bad.status_code == 400 and 'not a valid license' in bad.json['error']
     saved = client.post('/software/device/license', json={'key': KEY}, headers=headers)
-    assert saved.json['updates']['license'] == '…JKLM'
+    assert saved.json['updates']['license'] == 'TFT-ABCD-…-JKLM'
     # The key itself is never sent back to the page.
     assert KEY not in json.dumps(client.get('/software/device').json)
 
@@ -347,3 +351,28 @@ def test_a_key_without_online_updates_does_not_stop_files(tmp_path, maker):
     device_updates.save_state(root, license_key=KEY)
     assert not device_updates.blocks_file_installs(root)
     assert device_updates.status(root)['file_install'] is True
+
+
+def test_license_hint_shows_both_ends_never_the_key():
+    assert device_updates.license_hint('TFT-ABCD-EFGH-JKLM-WXYZ') == 'TFT-ABCD-…-WXYZ'
+    assert device_updates.license_hint('ABCDEFGHJKLM') == 'ABCD…JKLM'
+    assert device_updates.license_hint('ABCDEFGH') == '…EFGH'
+    assert device_updates.license_hint('') == ''
+
+
+def test_devices_using_the_key_come_with_a_check(root, server):
+    device_updates.set_license(root, KEY)
+    # An older update server sends no usage: nothing shown.
+    device_updates.check(root, '2.9.0')
+    assert device_updates.status(root)['devices'] is None
+    server.usage = {'devices': 1, 'max_devices': 3}
+    device_updates.check(root, '2.9.0')
+    assert device_updates.status(root)['devices'] == {'devices': 1, 'max_devices': 3}
+    # Nonsense is ignored; a new key forgets the old key's usage.
+    server.usage = {'devices': 'x', 'max_devices': 0}
+    device_updates.check(root, '2.9.0')
+    assert device_updates.status(root)['devices'] is None
+    server.usage = {'devices': 2, 'max_devices': 2}
+    device_updates.check(root, '2.9.0')
+    device_updates.set_license(root, KEY)
+    assert device_updates.status(root)['devices'] is None

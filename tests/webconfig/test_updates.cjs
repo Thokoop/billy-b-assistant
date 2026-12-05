@@ -287,3 +287,22 @@ test('Install from file is offered only while no license key is saved',async()=>
  install=await show({supported:false,license:''});
  assert.equal(install.hidden,false);
 });
+
+test('the license reads as the installed software\'s, with the devices using it',async()=>{
+ const h=setup();
+ const show=async(updates)=>{
+  h.status={packages:{state:'ready',repairable:false,components:[]},job:{},
+   installed:{name:'phone',title:'Phone',version:'1.0.7'},updates};
+  h.ctx.BillyVersionUI.refresh();await flush();
+  const rows=h.elements.get('system-packages-details').children;
+  const panel=rows[rows.length-1].children[2];
+  const [licenseItem,devicesItem]=panel.children[1].children[0].children;
+  return {licenseItem,devicesItem};
+ };
+ let {licenseItem,devicesItem}=await show({supported:true,license:'TFT-FL4J-…-QECU',file_install:false,devices:{devices:1,max_devices:3}});
+ assert.equal(licenseItem.textContent,'Phone license:TFT-FL4J-…-QECUedit');
+ assert.equal(devicesItem.children[0],'Devices: ');assert.equal(devicesItem.children[1].textContent,'1/3');assert.notEqual(devicesItem.hidden,true);
+ // An update server that does not report devices: no Devices label.
+ ({devicesItem}=await show({supported:true,license:'TFT-FL4J-…-QECU',file_install:false,devices:null}));
+ assert.equal(devicesItem.hidden,true);
+});

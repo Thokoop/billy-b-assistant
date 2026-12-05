@@ -1119,7 +1119,9 @@ button {
 .system-component-state { display: inline-flex; align-items: center; justify-content: flex-end; gap: .375rem; color: var(--color-ink-muted); white-space: nowrap; }
 .system-component-state > .material-icons { font-size: 1rem; flex-shrink: 0; }
 .system-component-state[data-state="installed"] { color: #6ee7b7; }
-.device-software-updates { grid-column: 1 / -1; display: grid; gap: .5rem; padding: .25rem 0; }
+/* Belongs to the installed device software above it: indented under its
+   name, with a rule on the left, not a separate card. */
+.device-software-updates { grid-column: 1 / -1; display: grid; gap: .5rem; margin: .125rem 0 .25rem .25rem; padding: .5rem 0 .5rem .875rem; border-left: 2px solid rgb(110 231 183 / .35); }
 .device-software-updates[hidden], .device-software-updates [hidden] { display: none !important; }
 .device-software-license-row { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; }
 .device-software-license-row > label { font-size: .875rem; color: var(--color-ink); }

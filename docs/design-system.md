@@ -527,8 +527,12 @@ and rotates its chevron.
   the name and a `button-small` secondary emerald Install button in the state
   cell. Never a warning colour: nothing is wrong.
 - The Device software row with updates over the internet spans both columns
-  below it (`.device-software-updates`): a summary line in the style of
-  Billy's own Installed/Latest labels (`text-xs`, muted labels, ink values),
+  below it (`.device-software-updates`), indented with an emerald rule on the
+  left so it reads as part of that software (not a card of its own): a
+  summary line in the style of Billy's own Installed/Latest labels
+  (`text-xs`, muted labels, ink values) — "<software> license:" with the key's
+  first and last group (never the whole key), "Devices: used/allowed" when the
+  update server reports it, Latest and the check result —
   an icon-only Check button and, when an update is available, the amber
   `primary-action bg-amber-600` Install button; the row's state turns
   `outdated`. The available message is amber with `new_releases`, an error

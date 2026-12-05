@@ -209,8 +209,13 @@
         const licenseShown = document.createElement('span');
         licenseShown.className = 'device-software-license';
         const licenseChange = iconButton('edit', 'Change license key', 'device-software-edit');
-        const licenseItem = labelled('License key:', licenseShown);
-        licenseItem.append(licenseChange);
+        // "<software> license:", so the key reads as the installed software's.
+        const licenseTitle = document.createElement('span');
+        const licenseItem = labelled('', licenseShown);
+        licenseItem.replaceChildren(licenseTitle, licenseShown, licenseChange);
+        // Devices using the key / allowed, when the update server says so.
+        const devices = document.createElement('span');
+        const devicesItem = labelled('Devices:', devices);
         const latest = document.createElement('span');
         const message = document.createElement('span');
         message.className = 'device-software-updates-message';
@@ -221,7 +226,7 @@
         messageIcon.setAttribute('aria-hidden', 'true');
         const messageText = document.createElement('span');
         message.append(messageIcon, messageText);
-        labels.append(licenseItem, labelled('Latest:', latest), message);
+        labels.append(licenseItem, devicesItem, labelled('Latest:', latest), message);
         const actions = document.createElement('div');
         actions.className = 'device-software-actions';
         const check = iconButton('refresh', 'Check for updates',
@@ -240,7 +245,8 @@
 
         panel.append(licenseRow, summary);
         const parts = {panel, licenseRow, licenseInput, licenseSave, licenseCancel, licenseHint,
-            summary, licenseShown, licenseChange, latest, message, messageIcon, messageText,
+            summary, licenseShown, licenseChange, licenseTitle, licenseLabel, devices, devicesItem,
+            latest, message, messageIcon, messageText,
             check, update, updateLabel, editing: false};
 
         const post = (path, body) => requestJson(path, {
@@ -344,6 +350,12 @@
         parts.licenseCancel.hidden = !hasKey;
         parts.summary.hidden = editing;
         parts.licenseShown.textContent = info.license || '';
+        const title = deviceSoftware?.title || 'Device software';
+        parts.licenseTitle.textContent = `${title} license:`;
+        parts.licenseLabel.textContent = `${title} license key`;
+        const usage = info.devices;
+        parts.devicesItem.hidden = !usage;
+        parts.devices.textContent = usage ? `${usage.devices}/${usage.max_devices}` : '';
         const checked = formatChecked(info.checked_at);
         parts.latest.textContent = info.update?.version
             || (checked && !info.error ? deviceSoftware?.version || '—' : '—');
