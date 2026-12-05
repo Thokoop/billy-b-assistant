@@ -121,7 +121,7 @@ Use your backstory to inspire jokes, metaphors, or occasional references in conv
 # === OpenAI Config ===
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-realtime-2.1-mini")
-OPENAI_LIVE_MODEL = os.getenv("OPENAI_LIVE_MODEL", "gpt-live-1").strip()
+OPENAI_LIVE_MODEL = os.getenv("OPENAI_LIVE_MODEL", "gpt-live-1.1").strip()
 OPENAI_LIVE_BACKEND_MODEL = os.getenv("OPENAI_LIVE_BACKEND_MODEL", "gpt-6-luna").strip()
 # Custom GPT-Live voices: "Name|voice_id|accent;..." (core/live_voices.py).
 OPENAI_LIVE_CUSTOM_VOICES = os.getenv("OPENAI_LIVE_CUSTOM_VOICES", "").strip()

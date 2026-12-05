@@ -374,6 +374,19 @@ def _opening_session_options(opening: dict | None) -> dict:
     }
 
 
+def _pickup_options(opening_options: dict, greets) -> dict:
+    """Extra session options when a device was picked up for an opening.
+
+    A device that greets on pickup (a phone's handset) rang for a prompt that
+    the voice still has to work out: Billy greets the person first instead of
+    leaving the line silent. A literal opening is already spoken at once.
+    ``greets`` is only asked for prompt openings.
+    """
+    if opening_options.get("kickoff_kind") == "prompt" and greets():
+        return {"greet_on_pickup": True}
+    return {}
+
+
 def request_session_stop(source: str) -> bool:
     """Stop the active conversation on behalf of ``source``.
 
@@ -814,6 +827,14 @@ def trigger_session_start(
                 my_thread = threading.current_thread()
                 try:
                     session_options = dict(opening_options)
+                    if opening_options:
+                        from .devices import device_greets
+
+                        session_options.update(
+                            _pickup_options(
+                                opening_options, lambda: device_greets(source)
+                            )
+                        )
                     if source == "wake-word" and not plays_wake_up_clip():
                         from .wakeword import wake_word_phrase
 

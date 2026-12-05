@@ -1346,13 +1346,74 @@ DEVICE_SOFTWARE_MAX_BYTES = 64 * 1024**2
 
 @bp.get('/software/device')
 def device_software_status():
+    from billy_runtime import device_updates
     from billy_runtime.device_software import installed
 
     return (
-        jsonify(installed=installed(PROJECT_ROOT)),
+        jsonify(
+            installed=installed(PROJECT_ROOT),
+            updates=device_updates.status(PROJECT_ROOT),
+        ),
         200,
         {'Cache-Control': 'no-store'},
     )
+
+
+def _device_update_action(action):
+    """Run a device_updates action for the settings page; JSON either way."""
+    # Browsers cannot submit this custom header from a cross-site HTML form.
+    if request.headers.get('X-Billy-Update') != '1':
+        return jsonify(error='Reload the settings page and try again'), 403
+    from billy_runtime import device_updates
+
+    try:
+        result = action(device_updates)
+    except device_updates.UpdateError as exc:
+        return jsonify(
+            error=f'{exc}.', updates=device_updates.status(PROJECT_ROOT)
+        ), 400
+    except (OSError, TimeoutError) as exc:
+        logger.error(f'Device software update failed: {exc}')
+        return jsonify(error='Could not update the device software.'), 500
+    return jsonify(updates=device_updates.status(PROJECT_ROOT), **(result or {}))
+
+
+@bp.post('/software/device/license')
+def device_software_license():
+    key = (request.get_json(silent=True) or {}).get('key', '')
+    return _device_update_action(
+        lambda updates: updates.set_license(PROJECT_ROOT, key) and None
+    )
+
+
+@bp.post('/software/device/automatic')
+def device_software_automatic():
+    enabled = bool((request.get_json(silent=True) or {}).get('enabled'))
+    return _device_update_action(
+        lambda updates: updates.set_automatic(PROJECT_ROOT, enabled) and None
+    )
+
+
+@bp.post('/software/device/check')
+def device_software_check():
+    return _device_update_action(
+        lambda updates: updates.check(PROJECT_ROOT, get_current_version()) and None
+    )
+
+
+@bp.post('/software/device/update')
+def device_software_update():
+    """Download and install the newer device software; the page restarts Billy."""
+
+    def install(updates):
+        manifest = updates.install(PROJECT_ROOT, get_current_version())
+        logger.info(
+            f"Device software updated: {manifest['title']} {manifest['version']}",
+            '🔌',
+        )
+        return {'installed': manifest}
+
+    return _device_update_action(install)
 
 
 @bp.post('/software/device')
@@ -1365,8 +1426,10 @@ def install_device_software():
     # Browsers cannot submit this custom header from a cross-site HTML form.
     if request.headers.get('X-Billy-Update') != '1':
         return jsonify(error='Reload the settings page before installing'), 403
-    from billy_runtime.device_software import install
+    from billy_runtime.device_software import SignerMismatch, install
 
+    # Set only after the page asked the owner to confirm (see SignerMismatch).
+    replace_signer = request.form.get('replace') == '1'
     upload = request.files.get('file')
     if upload is None or not upload.filename:
         return jsonify(error='Choose a device software file'), 400
@@ -1384,7 +1447,14 @@ def install_device_software():
                         error='This file is too large for device software'
                     ), 400
                 target.write(chunk)
-        manifest = install(incoming, PROJECT_ROOT, get_current_version())
+        manifest = install(
+            incoming,
+            PROJECT_ROOT,
+            get_current_version(),
+            replace_signer=replace_signer,
+        )
+    except SignerMismatch as exc:
+        return jsonify(error=f'{exc}.', confirm='replace_signer'), 409
     except ValueError as exc:
         return jsonify(error=f'{exc}.'), 400
     except OSError as exc:
@@ -1392,6 +1462,11 @@ def install_device_software():
         return jsonify(error='Could not install the device software.'), 500
     finally:
         incoming.unlink(missing_ok=True)
+    if replace_signer:
+        logger.warning(
+            f"Device software from another signer installed after confirmation: "
+            f"{manifest['title']} {manifest['version']}"
+        )
     logger.info(
         f"Device software installed: {manifest['title']} {manifest['version']}", '🔌'
     )

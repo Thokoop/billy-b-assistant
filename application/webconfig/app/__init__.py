@@ -12,6 +12,43 @@ except ModuleNotFoundError:
     SOCK_AVAILABLE = False
 
 
+DEVICE_UPDATE_FIRST_DELAY_SECONDS = 120
+DEVICE_UPDATE_INTERVAL_SECONDS = 15 * 60
+
+
+def _device_software_updates():
+    """Check for device software updates; install them at night when allowed.
+
+    Does nothing (and contacts nobody) unless the installed device software
+    names an update address and a license key is entered; see
+    billy_runtime/device_updates.py.
+    """
+    from core.logger import logger
+
+    from billy_runtime import device_updates
+
+    from .routes.misc import _restart_billy_services_in_background
+    from .state import PROJECT_ROOT, get_current_version
+
+    time.sleep(DEVICE_UPDATE_FIRST_DELAY_SECONDS)
+    while True:
+        try:
+            installed = device_updates.run_scheduled(
+                PROJECT_ROOT,
+                get_current_version(),
+                restart=_restart_billy_services_in_background,
+            )
+            if installed:
+                logger.info(
+                    f"Device software updated automatically: "
+                    f"{installed['title']} {installed['version']}; restarting",
+                    "🔌",
+                )
+        except Exception as exc:  # the loop must survive anything
+            logger.warning(f"Device software update check failed: {exc}")
+        time.sleep(DEVICE_UPDATE_INTERVAL_SECONDS)
+
+
 def header_context():
     # The device name comes from the OS, also when the UI is opened by IP.
     from billy_runtime import theme
@@ -125,6 +162,12 @@ def create_app() -> Flask:
     threading.Thread(
         target=repair_hosts_file,
         name="webconfig-hosts-repair",
+        daemon=True,
+    ).start()
+
+    threading.Thread(
+        target=_device_software_updates,
+        name="webconfig-device-updates",
         daemon=True,
     ).start()
 

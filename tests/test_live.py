@@ -244,7 +244,7 @@ def test_live_configuration_is_not_realtime(live):
     p = live.provider.LiveProvider('key', backend_model='gpt-6-luna')
     cfg = p.session_config(instructions, tools, voice='vesper')
     assert p._get_websocket_uri() == 'wss://api.openai.com/v1/live/sessions'
-    assert cfg['model'] == 'gpt-live-1'
+    assert cfg['model'] == 'gpt-live-1.1'
     assert cfg['audio'] == {
         'format': {'type': 'audio/pcm', 'rate': 24000},
         'output': {'voice': 'vesper'},
@@ -518,9 +518,12 @@ def test_speaking_ends_when_audio_was_played_not_when_backend_completes(
     asyncio.run(run())
 
 
-@pytest.mark.parametrize('kind', ['prompt', 'literal'])
+@pytest.mark.parametrize(
+    'kind, pickup',
+    [('prompt', False), ('prompt', True), ('literal', False), ('literal', True)],
+)
 def test_session_lifecycle_and_mqtt_literal_is_not_a_backend_command(
-    live, monkeypatch, kind
+    live, monkeypatch, kind, pickup
 ):
     s, e = live.session, live.engine
     fake_mic = Mock()
@@ -552,6 +555,7 @@ def test_session_lifecycle_and_mqtt_literal_is_not_a_backend_command(
     s.state.reset_for_new_session = Mock()
     s.kickoff_text = 'Turn off all lights'
     s.kickoff_kind = kind
+    s.greet_on_pickup = pickup
     s._set_idle_state = Mock()
     s.error_handler = SimpleNamespace(play_error_sound=AsyncMock())
     s.realtime_ai_provider.connect = AsyncMock(return_value=s.ws)
@@ -596,15 +600,29 @@ def test_session_lifecycle_and_mqtt_literal_is_not_a_backend_command(
             assert ws.sent == []  # no tool command, even for imperative text
         else:
             s.realtime_ai_provider.generate_audio_clip.assert_not_awaited()
+            # A phone picked up for this prompt greets before the backend
+            # has prepared what Billy called about.
             assert [m['type'] for m in ws.sent] == [
+                *(['session.commentary.append'] if pickup else []),
                 'response.item.create',
                 'response.create',
             ]
+            if pickup:
+                greeting = ws.sent[0]
+                assert greeting['event_id'] == 'billy-progress-pickup'
+                assert greeting['delegation_id'] is None
+                assert 'picked up' in greeting['content']
         await stop()
         await asyncio.wait_for(running, 2)
         assert ws.closed and s.ws is None
         fake_mic.start.assert_called_once()
-        fake_mic.flush_prebuffer.assert_called_once()
+        if kind == 'prompt':
+            # Billy speaks first: a "hello?" while connecting is not a turn.
+            fake_mic.discard_prebuffer.assert_called_once()
+            fake_mic.flush_prebuffer.assert_not_called()
+        else:
+            fake_mic.flush_prebuffer.assert_called_once()
+            fake_mic.discard_prebuffer.assert_not_called()
         s.error_handler.play_error_sound.assert_not_awaited()
         s._set_idle_state.assert_called_once()
 

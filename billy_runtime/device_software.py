@@ -15,10 +15,34 @@ package with an ``__init__.py`` and a ``device.json``::
 device per Billy: a package for a different device than the installed one is
 refused. Installing keeps the replaced version in
 ``<install root>/private/.previous/<name>``.
+
+Signed packages. ``device.json`` may name an Ed25519 public key,
+``"signing_key": "<base64 of the 32 raw bytes>"``; the package then holds
+``<name>/signature.json``::
+
+    {"files": {"<path in the folder>": "<sha256 hex>", ...},
+     "signature": "<base64 Ed25519 signature>"}
+
+``files`` lists every file of the folder except ``signature.json`` itself, and
+the signature covers ``{"files": ...}`` as compact JSON with sorted keys
+(``signing_payload``). Once installed device software names a key, a
+replacement must be signed with that key, so only its maker can update it; a
+new version may name another key, signed with the old one. The owner may
+still replace it with another intact file after confirming (SignerMismatch),
+for example when the maker lost the key; updates over the internet never can. With nothing
+installed, or an installed version without a key, the uploaded file is
+trusted as it is (a signed one must still be intact). Billy itself ships no
+key: the trust starts with the first device software installed.
+
+Signed device software may also name ``"updates": "https://…"``, the address
+Billy asks for newer versions (billy_runtime/device_updates.py).
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import json
 import re
 import shutil
@@ -30,6 +54,9 @@ from .paths import DEVICE_NAME, devices_root, installed_devices
 
 
 MANIFEST = 'device.json'
+SIGNATURE = 'signature.json'
+# Updates over the internet only over HTTPS; see device_updates.py.
+UPDATE_URL = re.compile(r'https://[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/-]*)?')
 MAX_FILES = 5000
 MAX_UNPACKED_BYTES = 256 * 1024**2
 VERSION = re.compile(r'\d+\.\d+\.\d+[0-9A-Za-z.+-]*')
@@ -57,12 +84,40 @@ def _manifest(data, name=None):
     core = str(data.get('core') or '')
     if core and _numbers(core) is None:
         raise ValueError('device.json has no valid Billy version')
-    return {
+    manifest = {
         'name': found,
         'title': str(data.get('title') or found.replace('_', ' ').title())[:60],
         'version': version,
         'core': core,
     }
+    if data.get('signing_key'):
+        if _key_bytes(data['signing_key']) is None:
+            raise ValueError('device.json has no valid signing key')
+        manifest['signing_key'] = str(data['signing_key'])
+    if data.get('updates'):
+        updates = str(data['updates'])
+        if not UPDATE_URL.fullmatch(updates):
+            raise ValueError('device.json has no valid update address')
+        if not manifest.get('signing_key'):
+            raise ValueError(
+                'device.json names an update address without a signing key'
+            )
+        manifest['updates'] = updates
+    return manifest
+
+
+def _key_bytes(text):
+    """The 32 raw bytes of a base64 Ed25519 public key, or None."""
+    try:
+        raw = base64.b64decode(str(text), validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    return raw if len(raw) == 32 else None
+
+
+def signing_payload(files):
+    """The bytes a package signature covers, for a {path: sha256} dict."""
+    return json.dumps({'files': files}, sort_keys=True, separators=(',', ':')).encode()
 
 
 def installed(root=None):
@@ -136,6 +191,116 @@ def check(manifest, root=None, core_version=None):
         )
 
 
+def _installed_key(name, root=None):
+    """The signing key named by the installed device software, or None."""
+    try:
+        data = json.loads((devices_root(root) / name / MANIFEST).read_text())
+        return _manifest(data, name).get('signing_key')
+    except (OSError, ValueError):
+        return None
+
+
+def _signature(path, name):
+    """(files, signature bytes) from the package's signature.json, or None.
+
+    Raises ValueError when the package's files do not match the list.
+    """
+    digests = {}
+    signed = None
+    prefix = f'{name}/'
+    with tarfile.open(path, 'r:gz') as bundle:
+        _, members = _members(bundle)
+        for member in members:
+            if not member.isfile():
+                continue
+            relative = member.name[len(prefix) :]
+            with bundle.extractfile(member) as source:
+                if relative == SIGNATURE:
+                    signed = source.read(16 * 1024**2)
+                    continue
+                digest = hashlib.sha256()
+                while chunk := source.read(1024 * 1024):
+                    digest.update(chunk)
+            digests[relative] = digest.hexdigest()
+    if signed is None:
+        return None
+    try:
+        data = json.loads(signed)
+        files = data['files']
+        signature = base64.b64decode(str(data['signature']), validate=True)
+    except (ValueError, KeyError, TypeError, binascii.Error) as exc:
+        raise ValueError('The device software signature is not valid') from exc
+    if not isinstance(files, dict) or files != digests:
+        raise ValueError('The device software file was changed after it was signed')
+    return files, signature
+
+
+def _verify(path, manifest, key):
+    """Raise ValueError unless the package is signed intact with ``key``."""
+    found = _signature(path, manifest['name'])
+    if found is None:
+        raise ValueError('This device software file is not signed')
+    files, signature = found
+    try:
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+            Ed25519PublicKey,
+        )
+    except ImportError as exc:
+        raise ValueError('Billy cannot check signatures without cryptography') from exc
+    try:
+        Ed25519PublicKey.from_public_bytes(_key_bytes(key)).verify(
+            signature, signing_payload(files)
+        )
+    except (InvalidSignature, TypeError, ValueError) as exc:
+        raise ValueError('The device software signature is not valid') from exc
+
+
+class SignerMismatch(ValueError):
+    """The package is intact, but not signed by the installed software's maker.
+
+    Only the person at Billy's settings page may still install it, after
+    confirming (``install(..., replace_signer=True)``); updates over the
+    internet never do.
+    """
+
+
+def _check_own(path, manifest):
+    """A package that names a key must be signed with it, and intact."""
+    own = manifest.get('signing_key')
+    if own:
+        _verify(path, manifest, own)
+    elif _signature(path, manifest['name']) is not None:
+        raise ValueError('This device software file is signed but names no key')
+
+
+def verify(path, manifest, root=None, *, replace_signer=False):
+    """Raise ValueError when this Billy must not trust the package file.
+
+    Installed device software with a signing key accepts only packages signed
+    with that key; any other intact package raises SignerMismatch, unless
+    ``replace_signer`` (the owner confirmed it, for example after the maker
+    lost the key). Without an installed key, a package that names a key must
+    be signed with it, and an unsigned one without a key is accepted as before.
+    """
+    trusted = _installed_key(manifest['name'], root)
+    if trusted:
+        try:
+            _verify(path, manifest, trusted)
+            return
+        except ValueError as exc:
+            mismatch = exc
+        # A changed or broken file is refused outright, confirmed or not.
+        _check_own(path, manifest)
+        if not replace_signer:
+            raise SignerMismatch(
+                f"{mismatch}. Installed {manifest['title']} only takes updates "
+                'signed by its maker'
+            ) from mismatch
+        return
+    _check_own(path, manifest)
+
+
 def _extract(path, destination):
     with tarfile.open(path, 'r:gz') as bundle:
         _, members = _members(bundle)
@@ -152,14 +317,16 @@ def _extract(path, destination):
             target.chmod(0o755 if member.mode & 0o111 else 0o644)
 
 
-def install(path, root=None, core_version=None):
+def install(path, root=None, core_version=None, *, replace_signer=False):
     """Install the package file at ``path``; returns its manifest.
 
     The new folder is unpacked next to the old one and swapped in with
     renames, so the installed device software is never half replaced.
+    ``replace_signer``: see verify(); only for a confirmed manual install.
     """
     manifest = read(path)
     check(manifest, root, core_version)
+    verify(path, manifest, root, replace_signer=replace_signer)
     base = devices_root(root)
     base.mkdir(parents=True, exist_ok=True)
     staging = base / f'.incoming-{uuid.uuid4().hex}'

@@ -29,6 +29,12 @@ SLOW_TOOL_NOTE_SECONDS = 3.0
 # waiting without a word.
 SLOW_TOOL_SPOKEN_SECONDS = 6.0
 PROGRESS_EVENT_PREFIX = 'billy-progress-'
+# A phone that rang for a prompt is picked up while the backend still prepares
+# what Billy called about: the voice greets the person at once instead.
+PICKUP_GREETING_NOTE = (
+    'The person just picked up the phone you called. Greet them now with one '
+    'short line, in character, without saying yet why you called.'
+)
 _TOOL_ACTIVITY = {
     'web_search': 'searching the web',
     'get_news_digest': 'looking up the news',
@@ -67,6 +73,10 @@ class LiveMicrophone(MicManagerWrapper):
             self._uplink.submit(samples)
         else:
             self._store_prebuffer(samples)
+
+    def discard_prebuffer(self):
+        """Drop audio captured before the session connected."""
+        self._clear_prebuffer()
 
     def _report_uplink(self, metrics):
         # Include the idle gate in the existing, rate-limited verbose report.
@@ -194,12 +204,24 @@ class LiveSession:
                 return
             s.last_activity[0] = time.time()
             s.session_initialized = True
-            s.mic_manager.flush_prebuffer()
+            prompt_opening = bool(s.kickoff_text) and s.kickoff_kind != 'literal'
+            if prompt_opening:
+                # Billy speaks first: words caught while the line connected
+                # (a "hello?" at pickup) must not become the first turn.
+                s.mic_manager.discard_prebuffer()
+            else:
+                s.mic_manager.flush_prebuffer()
             s.audio_handler.ensure_playback_worker()
             self.receiver = asyncio.create_task(self.receive())
             self.monitor = asyncio.create_task(self.watch_playback())
             self.caption_task = asyncio.create_task(self.publish_transcript())
-            if s.kickoff_text and s.kickoff_kind != 'literal':
+            if prompt_opening and getattr(s, 'greet_on_pickup', False):
+                await self._progress(
+                    'session.commentary.append',
+                    f'{PROGRESS_EVENT_PREFIX}pickup',
+                    PICKUP_GREETING_NOTE,
+                )
+            if prompt_opening:
                 # Typed requests belong to Responses, not a fabricated voice
                 # turn. They come from the app (an MQTT "say" prompt, a
                 # device), not from the person: a developer message, so the

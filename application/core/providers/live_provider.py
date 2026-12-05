@@ -164,7 +164,7 @@ class LiveProvider(RealtimeAIProvider):
     def __init__(
         self,
         api_key,
-        model='gpt-live-1',
+        model='gpt-live-1.1',
         backend_model='gpt-6-luna',
     ):
         self.api_key = api_key

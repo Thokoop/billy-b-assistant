@@ -334,9 +334,11 @@
                                 Listen to generated wake-up clips before using them.
                             </div>
                             <select id="OPENAI_LIVE_MODEL" name="OPENAI_LIVE_MODEL" class="field mt-1">
-                                <option value="gpt-live-1" {% if config.get('OPENAI_LIVE_MODEL', 'gpt-live-1') == 'gpt-live-1' %}selected{% endif %}>GPT-Live 1</option>
-                                {% if config.get('OPENAI_LIVE_MODEL') and config.get('OPENAI_LIVE_MODEL') != 'gpt-live-1' %}
-                                <option value="{{ config.get('OPENAI_LIVE_MODEL') }}" selected>{{ config.get('OPENAI_LIVE_MODEL') }}</option>
+                                {% set live_model = config.get('OPENAI_LIVE_MODEL') or 'gpt-live-1.1' %}
+                                <option value="gpt-live-1.1" {% if live_model == 'gpt-live-1.1' %}selected{% endif %}>GPT-Live 1.1</option>
+                                <option value="gpt-live-1" {% if live_model == 'gpt-live-1' %}selected{% endif %}>GPT-Live 1 (deprecated, ends June 2027)</option>
+                                {% if live_model not in ['gpt-live-1.1', 'gpt-live-1'] %}
+                                <option value="{{ live_model }}" selected>{{ live_model }}</option>
                                 {% endif %}
                             </select>
                         </div>

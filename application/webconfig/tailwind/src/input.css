@@ -1119,6 +1119,18 @@ button {
 .system-component-state { display: inline-flex; align-items: center; justify-content: flex-end; gap: .375rem; color: var(--color-ink-muted); white-space: nowrap; }
 .system-component-state > .material-icons { font-size: 1rem; flex-shrink: 0; }
 .system-component-state[data-state="installed"] { color: #6ee7b7; }
+.device-software-updates { grid-column: 1 / -1; display: grid; gap: .5rem; padding: .5rem 0 .25rem; }
+.device-software-updates[hidden] { display: none; }
+.device-software-updates-row { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; }
+.device-software-updates-row > label, .device-software-license { color: var(--color-ink); }
+.device-software-license { font-family: ui-monospace, monospace; }
+.device-software-license-input { flex: 1 1 14rem; max-width: 20rem; font-family: ui-monospace, monospace; text-transform: uppercase; }
+.device-software-updates-message { flex: 1 1 12rem; min-width: 0; }
+.device-software-updates-message[data-state="available"] { color: #6ee7b7; }
+.device-software-updates-message[data-state="error"] { color: #fda4af; }
+.device-software-automatic { cursor: pointer; }
+.device-software-automatic input { accent-color: #10b981; }
+.device-software-updates [hidden] { display: none !important; }
 .system-component-state:is([data-state="missing"], [data-state="damaged"], [data-state="outdated"], [data-state="configuration_needed"]) { color: #fcd34d; }
 .system-components-repair { margin-left: auto; flex-shrink: 0; max-width: 100%; }
 

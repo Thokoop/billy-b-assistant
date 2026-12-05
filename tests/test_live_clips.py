@@ -92,7 +92,7 @@ def test_native_live_voice_with_paced_silence_no_backend_and_finalization(clips,
         assert result == pcm(0, 0.1) + pcm(900, 0.2) + pcm(0, 0.3)
         session = ws.sent[0]['session']
         assert session['audio']['output']['voice'] == voice
-        assert session['model'] == 'gpt-live-1'
+        assert session['model'] == 'gpt-live-1.1'
         assert session['delegation'] == {'type': 'client'}
         assert 'Cheeky London accent.' in session['instructions']
         assert 'You rang?' in session['input'][0]['content'][0]['text']
