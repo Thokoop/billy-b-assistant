@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "components/handover.html" import handover with context %}
+{% from "components/song-gain.html" import song_gain %}
 
 {% block title %}Songs | {{ product_name|default('Billy Bassistant') }}{% endblock %}
 
@@ -150,7 +151,7 @@
                                     Vocals
                                     <span id="vocals-status" class="align-middle"></span>
                                     <span class="text-xs bg-emerald-600/20 text-emerald-400 px-2 py-0.5 rounded ml-1">Required</span>
-                                    <span class="block text-xs text-zinc-500 mt-0.5">Drives mouth movement. If no Full Mix is uploaded, this is also what plays.</span>
+                                    <span class="block text-xs text-zinc-500 mt-0.5">{% if "motors" in device_hidden %}The song or spoken text. Plays if no Full Mix is uploaded.{% else %}Drives mouth movement. If no Full Mix is uploaded, this is also what plays.{% endif %}</span>
                                 </label>
                                 <div class="flex items-center gap-2">
                                     <label for="vocals-file" class="text-zinc-400 hover:text-emerald-400 transition-colors cursor-pointer" title="Upload file">
@@ -168,7 +169,7 @@
                                     Full Mix
                                     <span id="full-status" class="align-middle"></span>
                                     <span class="text-xs bg-zinc-700 text-zinc-400 px-2 py-0.5 rounded ml-1">Optional</span>
-                                    <span class="block text-xs text-zinc-500 mt-0.5">If uploaded, this always plays instead of Vocals (Vocals still drives the mouth).</span>
+                                    <span class="block text-xs text-zinc-500 mt-0.5">If uploaded, this always plays instead of Vocals{% if "motors" not in device_hidden %} (Vocals still drives the mouth){% endif %}.</span>
                                 </label>
                                 <div class="flex items-center gap-2">
                                     <label for="full-file" class="text-zinc-400 hover:text-emerald-400 transition-colors cursor-pointer" title="Upload file">
@@ -180,7 +181,8 @@
                             <audio id="full-audio" class="hidden"></audio>
                         </div>
 
-                        <div class="bg-zinc-900/40 border border-zinc-700 rounded-lg p-4" id="drums-card">
+                        <!-- Drums only drives the tail, so a device without motors hides it. -->
+                        <div class="bg-zinc-900/40 border border-zinc-700 rounded-lg p-4" id="drums-card"{% if "motors" in device_hidden %} hidden{% endif %}>
                             <div class="flex items-center justify-between">
                                 <label class="text-sm text-zinc-300">
                                     Drums
@@ -205,16 +207,18 @@
                             <div id="wf-audio-files-tooltip" data-tooltip>
                                 Only Vocals is required — that alone is enough for a quick spoken
                                 quote. Add a Full Mix if there's music/backing to play instead of
-                                just the vocals, and a Drums stem for automatic tail animation.
+                                just the vocals{% if "motors" not in device_hidden %}, and a Drums stem for automatic tail animation{% endif %}.
                                 Accepts WAV, MP3, or M4A — non-WAV files are converted automatically.
                             </div>
                         </div>
+                        {% if "motors" in device_hidden %}{{ song_gain() }}{% endif %}
                         </div>
                     </div>
 
-                    <!-- Animation Settings -->
+                    <!-- Animation Settings: head, tail and mouth movement, so a
+                         device without motors hides them. -->
                     <div class="bg-zinc-900/50 backdrop-blur-xs border border-zinc-700 p-4 rounded-lg shadow-lg collapsible-section"
-                         id="section-song-animation">
+                         id="section-song-animation"{% if "motors" in device_hidden %} hidden{% endif %}>
                         <h3 class="flex items-center gap-2 cursor-pointer group text-lg grow justify-between mb-4 text-zinc-200 hover:text-emerald-400 transition-colors">
                             <span class="material-icons text-white group-hover:text-emerald-400 transition-colors">animation</span>
                             Animation Settings
@@ -434,37 +438,7 @@
                         </div>
 
                         <div class="grid grid-cols-2 gap-4">
-                            <div>
-                                <label class="flex justify-between items-center text-sm text-zinc-300">
-                                    Gain (Volume Multiplier)
-                                    <span class="material-icons align-middle hover:text-cyan-400 cursor-pointer"
-                                          onclick="toggleTooltip(this)">help_outline</span>
-                                </label>
-                                <div class="relative">
-                                    <div data-tooltip>
-                                        Scales this song's playback volume. 1.0 is unchanged; higher is
-                                        louder, lower is quieter.
-                                    </div>
-                                    <div class="mb-2 mt-2 flex gap-2 items-center">
-                                        <div class="w-16 text-sm text-zinc-200">
-                                            <span id="song-gain-value">1.0</span>x
-                                        </div>
-                                        <input type="range"
-                                               id="song-gain"
-                                               name="gain"
-                                               min="0.1" max="3.0" step="0.1" value="1.0"
-                                               class="hidden">
-                                        <div class="relative w-full rounded-full bg-zinc-700 overflow-hidden cursor-pointer h-4"
-                                             id="song-gain-bar"
-                                             style="user-select: none;">
-                                            <div class="absolute left-0 top-0 h-full bg-emerald-500 transition-all duration-100"
-                                                 id="song-gain-fill"
-                                                 style="width: 31%;"
-                                                 data-value="1.0"></div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
+                            {% if "motors" not in device_hidden %}{{ song_gain() }}{% endif %}
 
                             <div>
                                 <label class="flex justify-between items-center text-sm text-zinc-300">
