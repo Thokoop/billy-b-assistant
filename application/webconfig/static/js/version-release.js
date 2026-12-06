@@ -133,8 +133,242 @@
         install.append(installIcon, installLabel);
         install.addEventListener('click', () => document.getElementById('device-software-file')?.click());
         status.append(icon, label, install);
-        row.append(name, status);
-        return {row, status, icon, label, version, install};
+        const updates = buildDeviceUpdates();
+        row.append(name, status, updates.panel);
+        return {row, status, icon, label, version, install, updates};
+    };
+    // Updates over the internet (billy_runtime/device_updates.py), shown when
+    // the installed device software names an update address.
+    let deviceUpdates = null;
+    const smallButton = (iconName, text, hover = 'emerald') => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `secondary-action secondary-action--hover--${hover} button-small`;
+        const buttonIcon = document.createElement('span');
+        buttonIcon.className = 'material-icons';
+        buttonIcon.setAttribute('aria-hidden', 'true');
+        buttonIcon.textContent = iconName;
+        const buttonLabel = document.createElement('span');
+        buttonLabel.textContent = text;
+        button.append(buttonIcon, buttonLabel);
+        return button;
+    };
+    const iconButton = (iconName, name, className) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = className;
+        button.title = name;
+        button.setAttribute('aria-label', name);
+        const buttonIcon = document.createElement('span');
+        buttonIcon.className = 'material-icons';
+        buttonIcon.setAttribute('aria-hidden', 'true');
+        buttonIcon.textContent = iconName;
+        button.append(buttonIcon);
+        return button;
+    };
+    const labelled = (text, value) => {
+        const item = document.createElement('span');
+        item.append(`${text} `);
+        value.className = `${value.className} device-software-value`.trim();
+        item.append(value);
+        return item;
+    };
+    const buildDeviceUpdates = () => {
+        const panel = document.createElement('div');
+        panel.className = 'device-software-updates';
+        panel.hidden = true;
+
+        // Entering or changing the key.
+        const licenseRow = document.createElement('div');
+        licenseRow.className = 'device-software-license-row';
+        const licenseLabel = document.createElement('label');
+        licenseLabel.htmlFor = 'device-software-license';
+        licenseLabel.textContent = 'License key';
+        // No name: not part of the settings form's save.
+        const licenseInput = document.createElement('input');
+        licenseInput.type = 'text';
+        licenseInput.id = 'device-software-license';
+        licenseInput.className = 'field device-software-license-input';
+        licenseInput.autocomplete = 'off';
+        licenseInput.spellcheck = false;
+        licenseInput.placeholder = 'XXXX-XXXX-XXXX-XXXX';
+        const licenseSave = smallButton('key', 'Save key');
+        const licenseCancel = iconButton('close', 'Keep the current key',
+            'secondary-action secondary-action--hover--rose button-small button-icon');
+        const licenseHint = document.createElement('p');
+        licenseHint.className = 'device-software-hint';
+        licenseHint.textContent = 'Enter the license key to get updates.';
+        licenseRow.append(licenseLabel, licenseInput, licenseSave, licenseCancel, licenseHint);
+
+        // With a key: key, latest version and the last check, like Billy's
+        // own Installed/Latest summary.
+        const summary = document.createElement('div');
+        summary.className = 'device-software-summary';
+        const labels = document.createElement('div');
+        labels.className = 'device-software-labels';
+        const licenseShown = document.createElement('span');
+        licenseShown.className = 'device-software-license';
+        const licenseChange = iconButton('edit', 'Change license key', 'device-software-edit');
+        // "<software> license:", so the key reads as the installed software's.
+        const licenseTitle = document.createElement('span');
+        const licenseItem = labelled('', licenseShown);
+        licenseItem.replaceChildren(licenseTitle, licenseShown, licenseChange);
+        // Devices using the key / allowed, when the update server says so.
+        const devices = document.createElement('span');
+        const devicesItem = labelled('Devices:', devices);
+        const latest = document.createElement('span');
+        const message = document.createElement('span');
+        message.className = 'device-software-updates-message';
+        message.setAttribute('role', 'status');
+        message.setAttribute('aria-live', 'polite');
+        const messageIcon = document.createElement('span');
+        messageIcon.className = 'material-icons';
+        messageIcon.setAttribute('aria-hidden', 'true');
+        const messageText = document.createElement('span');
+        message.append(messageIcon, messageText);
+        labels.append(licenseItem, devicesItem, labelled('Latest:', latest), message);
+        const actions = document.createElement('div');
+        actions.className = 'device-software-actions';
+        const check = iconButton('refresh', 'Check for updates',
+            'secondary-action secondary-action--hover--emerald button-small button-icon');
+        const update = document.createElement('button');
+        update.type = 'button';
+        update.className = 'primary-action bg-amber-600 text-white button-small';
+        const updateIcon = document.createElement('span');
+        updateIcon.className = 'material-icons';
+        updateIcon.setAttribute('aria-hidden', 'true');
+        updateIcon.textContent = 'system_update_alt';
+        const updateLabel = document.createElement('span');
+        update.append(updateIcon, updateLabel);
+        actions.append(check, update);
+        summary.append(labels, actions);
+
+        panel.append(licenseRow, summary);
+        const parts = {panel, licenseRow, licenseInput, licenseSave, licenseCancel, licenseHint,
+            summary, licenseShown, licenseChange, licenseTitle, licenseLabel, devices, devicesItem,
+            latest, message, messageIcon, messageText,
+            check, update, updateLabel, editing: false};
+
+        const post = (path, body) => requestJson(path, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-Billy-Update': '1'},
+            body: JSON.stringify(body || {}),
+        });
+        const run = async (button, path, body, success) => {
+            setButtonLoading(button, true);
+            try {
+                const data = await post(path, body);
+                deviceUpdates = data.updates || deviceUpdates;
+                if (success) await success(data);
+            } catch (error) {
+                showNotification(error.message, 'error', 8000);
+                // The server keeps the error for the page; show it.
+                fetch('/software/device', {cache: 'no-store'})
+                    .then((response) => response.json())
+                    .then((data) => { deviceUpdates = data.updates || deviceUpdates; showDeviceUpdates(); })
+                    .catch(() => {});
+            } finally {
+                setButtonLoading(button, false);
+                showDeviceUpdates();
+            }
+        };
+        const saveLicense = () => run(licenseSave, '/software/device/license', {key: licenseInput.value}, () => {
+            const removed = !licenseInput.value.trim();
+            licenseInput.value = '';
+            parts.editing = false;
+            showNotification(removed ? 'License key removed.' : 'License key saved.', 'success', 3000);
+        });
+        licenseSave.addEventListener('click', saveLicense);
+        licenseInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && deviceUpdates?.license) {
+                event.preventDefault();
+                licenseCancel.click();
+            }
+            // Enter must not submit the settings form around it.
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            saveLicense();
+        });
+        licenseChange.addEventListener('click', () => {
+            parts.editing = true;
+            showDeviceUpdates();
+            licenseInput.focus();
+        });
+        licenseCancel.addEventListener('click', () => {
+            licenseInput.value = '';
+            parts.editing = false;
+            showDeviceUpdates();
+            licenseChange.focus();
+        });
+        check.addEventListener('click', () => run(check, '/software/device/check'));
+        update.addEventListener('click', () => {
+            const available = deviceUpdates?.update;
+            if (!available) return;
+            if (!confirm(`Install ${deviceSoftware?.title || 'device software'} ${available.version}? ${deviceName()} restarts when it is done. Your settings are kept.`)) return;
+            run(update, '/software/device/update', {}, async (data) => {
+                deviceSoftware = data.installed;
+                showDeviceSoftware();
+                showNotification(`${data.installed.title} ${data.installed.version} installed. Restarting ${deviceName()}…`, 'success', 5000);
+                if (window.ServiceStatus?.handleServiceAction) {
+                    window.ServiceStatus.handleServiceAction('restart');
+                } else {
+                    await fetch('/restart', {method: 'POST'});
+                }
+            });
+        });
+        return parts;
+    };
+    const formatChecked = (seconds) => {
+        if (!seconds) return '';
+        const when = new Date(seconds * 1000);
+        const sameDay = when.toDateString() === new Date().toDateString();
+        return sameDay
+            ? when.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})
+            : when.toLocaleDateString([], {day: 'numeric', month: 'short'});
+    };
+    const showDeviceUpdates = () => {
+        const parts = deviceSoftwareRow?.updates;
+        if (!parts) return;
+        const info = deviceUpdates;
+        // An available update colours the row like an outdated system component.
+        if (deviceSoftware) {
+            const outdated = !!(info?.supported && info.update);
+            deviceSoftwareRow.status.dataset.state = outdated ? 'outdated' : 'installed';
+            deviceSoftwareRow.icon.textContent = outdated ? 'system_update_alt' : 'check_circle';
+        }
+        // With a license key the software comes only from its update server
+        // (billy_runtime/device_updates.py blocks_file_installs).
+        deviceSoftwareRow.install.hidden = info?.file_install === false;
+        parts.panel.hidden = !(deviceSoftware && info?.supported);
+        if (parts.panel.hidden) return;
+        const hasKey = !!info.license;
+        const editing = !hasKey || parts.editing;
+        parts.licenseRow.hidden = !editing;
+        parts.licenseHint.textContent = hasKey
+            ? 'Save it empty to remove the key; Install from file is then available again.'
+            : 'Enter the license key to get updates.';
+        parts.licenseCancel.hidden = !hasKey;
+        parts.summary.hidden = editing;
+        parts.licenseShown.textContent = info.license || '';
+        const title = deviceSoftware?.title || 'Device software';
+        parts.licenseTitle.textContent = `${title} license:`;
+        parts.licenseLabel.textContent = `${title} license key`;
+        const usage = info.devices;
+        parts.devicesItem.hidden = !usage;
+        parts.devices.textContent = usage ? `${usage.devices}/${usage.max_devices}` : '';
+        const checked = formatChecked(info.checked_at);
+        parts.latest.textContent = info.update?.version
+            || (checked && !info.error ? deviceSoftware?.version || '—' : '—');
+        parts.update.hidden = !info.update;
+        parts.updateLabel.textContent = info.update ? `Install ${info.update.version}` : '';
+        parts.message.dataset.state = info.error ? 'error' : info.update ? 'available' : '';
+        parts.messageIcon.textContent = info.error ? 'error_outline' : info.update ? 'new_releases' : '';
+        parts.messageIcon.hidden = !(info.error || info.update);
+        parts.messageText.textContent = info.error
+            ? info.error
+            : info.update
+            ? `Version ${info.update.version} is available`
+            : checked ? `Up to date · checked ${checked}` : 'Not checked yet';
     };
     const showDeviceSoftware = () => {
         if (!deviceSoftwareRow) return;
@@ -144,11 +378,16 @@
         icon.textContent = installed ? 'check_circle' : 'remove_circle_outline';
         label.textContent = installed ? installed.title : 'None (Billy fish)';
         version.textContent = installed?.version ? `Installed version: ${installed.version}` : '';
+        showDeviceUpdates();
     };
     const loadDeviceSoftware = () => {
         fetch('/software/device', {cache: 'no-store'})
             .then((response) => response.json())
-            .then((data) => { deviceSoftware = data.installed || null; showDeviceSoftware(); })
+            .then((data) => {
+                deviceSoftware = data.installed || null;
+                deviceUpdates = data.updates || null;
+                showDeviceSoftware();
+            })
             .catch(() => {});
         const input = document.getElementById('device-software-file');
         if (!input || input.dataset.bound === 'true') return;
@@ -157,18 +396,32 @@
             const file = input.files?.[0];
             input.value = '';
             if (!file || !confirm(`Install ${file.name}? ${deviceName()} restarts when it is done. Your settings are kept.`)) return;
-            const body = new FormData();
-            body.append('file', file);
-            const button = deviceSoftwareRow?.install;
-            setButtonLoading(button, true);
-            try {
+            const upload = async (replace) => {
+                const body = new FormData();
+                body.append('file', file);
+                if (replace) body.append('replace', '1');
                 const response = await fetch('/software/device', {
                     method: 'POST',
                     headers: {'X-Billy-Update': '1'},
                     body,
                 });
-                const data = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(data.error || 'Could not install the device software.');
+                return {response, data: await response.json().catch(() => ({}))};
+            };
+            const button = deviceSoftwareRow?.install;
+            setButtonLoading(button, true);
+            try {
+                let {response, data} = await upload(false);
+                // Intact, but not signed by the installed software's maker:
+                // only the owner may still replace it (billy_runtime/device_software.py).
+                if (response.status === 409 && data.confirm === 'replace_signer') {
+                    const title = deviceSoftware?.title || 'device software';
+                    if (!confirm(`${data.error}\n\nThis file is not signed by the maker of the installed ${title}. Replace it only if you got this file from that maker yourself, for example by email. Updates will then come from the signer of this file.\n\nReplace anyway?`)) return;
+                    ({response, data} = await upload(true));
+                }
+                if (!response.ok) {
+                    showNotification(data.error || 'Could not install the device software.', 'error', 8000);
+                    return;
+                }
                 deviceSoftware = data.installed;
                 showDeviceSoftware();
                 showNotification(`${data.installed.title} ${data.installed.version} installed. Restarting ${deviceName()}…`, 'success', 5000);

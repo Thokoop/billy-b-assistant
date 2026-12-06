@@ -142,7 +142,14 @@ def device_app(root, version='v2.8.0'):
     bp = Blueprint('software', __name__)
     definitions(
         'application/webconfig/app/routes/system.py',
-        ['device_software_status', 'install_device_software'],
+        [
+            'device_software_status',
+            'install_device_software',
+            '_device_update_action',
+            'device_software_license',
+            'device_software_check',
+            'device_software_update',
+        ],
         {
             'bp': bp,
             'jsonify': jsonify,
@@ -162,7 +169,9 @@ def device_app(root, version='v2.8.0'):
 def test_upload_route_installs_and_reports(tmp_path):
     root = tmp_path / 'root'
     client = device_app(root)
-    assert client.get('/software/device').json == {'installed': None}
+    status = client.get('/software/device').json
+    assert status['installed'] is None
+    assert status['updates']['supported'] is False
     with package(tmp_path).open('rb') as file:
         data = {'file': (file, 'demo.tar.gz')}
         # Like every software change: only from Billy's own page.
@@ -193,3 +202,248 @@ def test_upload_route_explains_a_refusal(tmp_path):
         response.json['error']
         == 'Demo 1.2.0 needs Billy 2.8.0 or newer. Update Billy first.'
     )
+
+
+def signed_package(
+    tmp_path, files=None, *, key, signer=None, version='1.2.0', name='demo', tamper=None
+):
+    """A package naming ``key``'s public key, signed by ``signer`` (or ``key``)."""
+    import base64
+    import hashlib
+
+    from cryptography.hazmat.primitives import serialization
+
+    raw = key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    files = {
+        f'{name}/device.json': json.dumps({
+            'name': name,
+            'title': 'Demo',
+            'version': version,
+            'core': '2.8.0',
+            'signing_key': base64.b64encode(raw).decode(),
+        }),
+        f'{name}/__init__.py': 'DEVICE = None\n',
+        **(files or {}),
+    }
+    digests = {
+        member[len(name) + 1 :]: hashlib.sha256(content.encode()).hexdigest()
+        for member, content in files.items()
+    }
+    signature = (signer or key).sign(device_software.signing_payload(digests))
+    files[f'{name}/signature.json'] = json.dumps({
+        'files': digests,
+        'signature': base64.b64encode(signature).decode(),
+    })
+    if tamper:
+        files.update(tamper)
+    return package(tmp_path, files, manifest=False, name=name)
+
+
+@pytest.fixture
+def keys():
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    return Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+
+
+def test_signed_package_installs_and_then_needs_the_same_key(tmp_path, keys):
+    mine, other = keys
+    root = tmp_path / 'root'
+    installed = device_software.install(signed_package(tmp_path, key=mine), root)
+    assert installed['signing_key']
+
+    # An update signed with the installed key is taken.
+    update = signed_package(tmp_path, key=mine, version='1.3.0')
+    assert device_software.install(update, root)['version'] == '1.3.0'
+
+    # Someone else's signed or unsigned package is not.
+    with pytest.raises(ValueError, match='only takes updates signed by its maker'):
+        device_software.install(signed_package(tmp_path, key=other), root)
+    with pytest.raises(ValueError, match='not signed'):
+        device_software.install(package(tmp_path), root)
+    assert device_software.installed(root)['version'] == '1.3.0'
+
+
+def test_a_new_key_is_taken_when_the_old_one_signed_it(tmp_path, keys):
+    old, new = keys
+    root = tmp_path / 'root'
+    device_software.install(signed_package(tmp_path, key=old), root)
+    device_software.install(
+        signed_package(tmp_path, key=new, signer=old, version='2.0.0'), root
+    )
+    # From now on the new key is the one that counts.
+    device_software.install(signed_package(tmp_path, key=new, version='2.1.0'), root)
+    with pytest.raises(ValueError, match='signed by its maker'):
+        device_software.install(signed_package(tmp_path, key=old), root)
+
+
+@pytest.mark.parametrize(
+    'tamper',
+    [
+        {'demo/__init__.py': 'DEVICE = "evil"\n'},
+        {'demo/extra.py': 'x = 1\n'},
+    ],
+)
+def test_changed_signed_package_is_refused(tmp_path, keys, tamper):
+    mine, _ = keys
+    path = signed_package(tmp_path, key=mine, tamper=tamper)
+    with pytest.raises(ValueError, match='changed after it was signed'):
+        device_software.install(path, tmp_path / 'root')
+    assert device_software.installed(tmp_path / 'root') is None
+
+
+def test_package_must_be_signed_by_the_key_it_names(tmp_path, keys):
+    mine, other = keys
+    with pytest.raises(ValueError, match='signature is not valid'):
+        device_software.install(
+            signed_package(tmp_path, key=mine, signer=other), tmp_path / 'root'
+        )
+
+
+def test_package_naming_a_key_without_signature_is_refused(tmp_path, keys):
+    import base64
+
+    from cryptography.hazmat.primitives import serialization
+
+    raw = (
+        keys[0]
+        .public_key()
+        .public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    )
+    path = package(
+        tmp_path,
+        manifest={
+            'name': 'demo',
+            'version': '1.0.0',
+            'signing_key': base64.b64encode(raw).decode(),
+        },
+    )
+    with pytest.raises(ValueError, match='not signed'):
+        device_software.install(path, tmp_path / 'root')
+
+
+def test_invalid_signing_key_is_refused(tmp_path):
+    path = package(
+        tmp_path, manifest={'name': 'demo', 'version': '1.0.0', 'signing_key': 'abc'}
+    )
+    with pytest.raises(ValueError, match='no valid signing key'):
+        device_software.install(path, tmp_path / 'root')
+
+
+def test_unsigned_install_without_key_still_works_both_ways(tmp_path, keys):
+    root = tmp_path / 'root'
+    device_software.install(package(tmp_path), root)
+    # Without an installed key, a signed package may take over.
+    device_software.install(signed_package(tmp_path, key=keys[0]), root)
+    assert device_software.installed(root)['signing_key']
+
+
+def test_owner_may_replace_the_signer_after_confirming(tmp_path, keys):
+    lost, new = keys
+    root = tmp_path / 'root'
+    device_software.install(signed_package(tmp_path, key=lost), root)
+
+    # The maker lost the key and sends a package signed with a new one.
+    with pytest.raises(device_software.SignerMismatch):
+        device_software.install(signed_package(tmp_path, key=new), root)
+    replaced = device_software.install(
+        signed_package(tmp_path, key=new, version='2.0.0'), root, replace_signer=True
+    )
+    assert replaced['version'] == '2.0.0'
+    # From then on the new key is the one that counts.
+    device_software.install(signed_package(tmp_path, key=new, version='2.1.0'), root)
+    with pytest.raises(device_software.SignerMismatch):
+        device_software.install(signed_package(tmp_path, key=lost), root)
+
+
+def test_unsigned_package_may_replace_after_confirming(tmp_path, keys):
+    root = tmp_path / 'root'
+    device_software.install(signed_package(tmp_path, key=keys[0]), root)
+    with pytest.raises(device_software.SignerMismatch, match='not signed'):
+        device_software.install(package(tmp_path), root)
+    device_software.install(package(tmp_path), root, replace_signer=True)
+    assert 'signing_key' not in device_software.installed(root)
+
+
+@pytest.mark.parametrize('same_signer', [True, False])
+def test_changed_file_is_never_offered_for_replacement(tmp_path, keys, same_signer):
+    mine, other = keys
+    root = tmp_path / 'root'
+    device_software.install(signed_package(tmp_path, key=mine), root)
+    changed = signed_package(
+        tmp_path,
+        key=mine if same_signer else other,
+        tamper={'demo/__init__.py': 'DEVICE = "evil"\n'},
+    )
+    with pytest.raises(ValueError, match='changed after it was signed') as refused:
+        device_software.install(changed, root, replace_signer=True)
+    assert not isinstance(refused.value, device_software.SignerMismatch)
+    assert device_software.installed(root)['version'] == '1.2.0'
+
+
+def test_upload_route_asks_before_replacing_the_signer(tmp_path, keys):
+    lost, new = keys
+    root = tmp_path / 'root'
+    client = device_app(root)
+    device_software.install(signed_package(tmp_path, key=lost), root)
+
+    def upload(**form):
+        path = signed_package(tmp_path, key=new, version='2.0.0')
+        with path.open('rb') as file:
+            return client.post(
+                '/software/device',
+                data={'file': (file, 'demo.tar.gz'), **form},
+                headers={'X-Billy-Update': '1'},
+            )
+
+    asked = upload()
+    assert asked.status_code == 409
+    assert asked.json['confirm'] == 'replace_signer'
+    assert 'signed by its maker' in asked.json['error']
+    assert device_software.installed(root)['version'] == '1.2.0'
+
+    confirmed = upload(replace='1')
+    assert confirmed.status_code == 200
+    assert confirmed.json['installed']['version'] == '2.0.0'
+    assert not list((root / 'state').glob('device-software-*'))
+
+
+def support_config(root):
+    from types import SimpleNamespace
+
+    from conftest import definitions
+
+    namespace = definitions(
+        'application/webconfig/app/routes/system.py',
+        ['_device_software_hides_support', '_config_value_for_ui'],
+        {'PROJECT_ROOT': root},
+    )
+    settings = SimpleNamespace(SHOW_SUPPORT=True)
+    return lambda: namespace._config_value_for_ui('SHOW_SUPPORT', settings)
+
+
+@pytest.mark.parametrize(
+    'support, shown', [(None, 'true'), (True, 'true'), (False, 'false')]
+)
+def test_device_software_may_hide_the_support_section(tmp_path, support, shown):
+    root = tmp_path / 'root'
+    show_support = support_config(root)
+    assert show_support() == 'true'  # nothing installed: .env decides
+    manifest = {'name': 'demo', 'version': '1.2.0'}
+    if support is not None:
+        manifest['support'] = support
+    device_software.install(package(tmp_path, manifest=manifest), root)
+    assert device_software.installed(root).get('support', True) is (
+        support is not False
+    )
+    assert show_support() == shown
+
+
+def test_support_field_must_be_true_or_false(tmp_path):
+    path = package(
+        tmp_path, manifest={'name': 'demo', 'version': '1.2.0', 'support': 'no'}
+    )
+    with pytest.raises(ValueError, match='"support" must be true or false'):
+        device_software.install(path, tmp_path / 'root')

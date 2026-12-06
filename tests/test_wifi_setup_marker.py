@@ -36,7 +36,37 @@ def test_the_setup_button_marks_before_opening_the_hotspot():
         'logger': Mock(),
         'flash_status_led_state': Mock(),
         'PROJECT_ROOT': wifi_setup.PROJECT_ROOT,
+        'CODE_ROOT': wifi_setup.PROJECT_ROOT,
     }
     definitions('application/core/button.py', ['_force_wifi_setup'], namespace)
     namespace['_force_wifi_setup']()
     assert calls == ['mark', 'hotspot']
+
+
+def test_the_setup_button_runs_this_releases_script_for_the_installation(tmp_path):
+    seen = {}
+    release, installation = tmp_path / 'release', tmp_path / 'installation'
+
+    def run(args, **kwargs):
+        seen.update(args=args, cwd=kwargs.get('cwd'))
+
+    namespace = {
+        '_require_button_release': lambda: None,
+        'mark_setup_after_client': lambda: None,
+        'subprocess': SimpleNamespace(
+            run=run, SubprocessError=subprocess.SubprocessError
+        ),
+        'status_led': SimpleNamespace(set_wifi_setup_starting=lambda *_: None),
+        'logger': Mock(),
+        'flash_status_led_state': Mock(),
+        'PROJECT_ROOT': installation,
+        'CODE_ROOT': release,
+    }
+    definitions('application/core/button.py', ['_force_wifi_setup'], namespace)
+    namespace['_force_wifi_setup']()
+    assert seen['args'][-3:] == [
+        str(release / 'setup' / 'wifi_check.sh'),
+        '--force-offline',
+        f'--project-root={installation}',
+    ]
+    assert seen['cwd'] == installation

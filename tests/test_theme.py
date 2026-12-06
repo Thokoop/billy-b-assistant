@@ -77,6 +77,145 @@ def test_invalid_values_fall_back_to_billy(tmp_path, theme_json):
     assert theme.load(tmp_path) == theme.DEFAULTS
 
 
+BORDEAUX = ["#4C0519", "#7f1d1d", "#3b0a14", "#9f1239", "#5b0e1f", "#1c1917"]
+
+
+def test_background_colours_of_the_device(tmp_path):
+    assert theme.background(tmp_path) is None  # the fish: the stylesheet's
+    install(tmp_path, theme_json={"product_name": "Demo", "background": BORDEAUX})
+    assert theme.background(tmp_path) == [c.lower() for c in BORDEAUX]
+    assert "background" not in theme.load(tmp_path)  # not a text value
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        BORDEAUX[:5],
+        BORDEAUX + ["#000000"],
+        BORDEAUX[:5] + ["red"],
+        BORDEAUX[:5] + ["#12345"],
+        BORDEAUX[:5] + ["#123456; color: red"],
+        BORDEAUX[:5] + [42],
+        "#4c0519",
+        {"one": "#4c0519"},
+    ],
+)
+def test_invalid_background_is_ignored_as_a_whole(tmp_path, value):
+    install(tmp_path, theme_json={"background": value})
+    assert theme.background(tmp_path) is None
+
+
+def test_background_of_a_damaged_theme_is_the_fishs(tmp_path):
+    install(tmp_path, theme_json="{not json")
+    assert theme.background(tmp_path) is None
+
+
+def test_palette_keeps_only_known_keys_and_colours(tmp_path):
+    install(
+        tmp_path,
+        theme_json={
+            "palette": {
+                "emerald-500": "#C99A3E",
+                "zinc-900": "#211618",
+                "menu": "#2a1519",
+                "on-emerald": "#1c1208",
+                "emerald-450": "#ffffff",  # not a step
+                "violet-500": "#ffffff",  # not a role hue
+                "on-zinc": "#ffffff",  # not a filled button
+                "rose-500": "red",
+                "cyan-300": "#fff",
+                "amber-400": "#123456; color: red",
+                "card": "#000000",
+            }
+        },
+    )
+    assert theme.palette(tmp_path) == {
+        "emerald-500": "#c99a3e",
+        "zinc-900": "#211618",
+        "menu": "#2a1519",
+        "on-emerald": "#1c1208",
+    }
+
+
+def test_palette_css_sets_utilities_components_and_labels(tmp_path):
+    install(
+        tmp_path,
+        theme_json={
+            "palette": {
+                "emerald-500": "#c99a3e",
+                "menu": "#2a1519",
+                "on-emerald": "#1c1208",
+            }
+        },
+    )
+    assert theme.palette_css(tmp_path) == (
+        ":root { --color-emerald-500: #c99a3e; --ui-emerald-500: #c99a3e;"
+        " --ui-menu: #2a1519; }\n"
+        ":is(button, a, label).bg-emerald-600 { color: #1c1208 !important; }"
+    )
+
+
+@pytest.mark.parametrize("value", [None, [], "#ffffff", {}, {"nothing": "#ffffff"}])
+def test_no_palette_is_the_fishs(tmp_path, value):
+    install(tmp_path, theme_json={"palette": value})
+    assert theme.palette(tmp_path) == {}
+    assert theme.palette_css(tmp_path) is None
+
+
+def test_palette_of_a_damaged_theme_is_the_fishs(tmp_path):
+    install(tmp_path, theme_json="{not json")
+    assert theme.palette_css(tmp_path) is None
+
+
+WEB = Path(__file__).parents[1] / "application" / "webconfig"
+
+
+def _component_tokens() -> set[str]:
+    css = (WEB / "tailwind" / "src" / "input.css").read_text(encoding="utf-8")
+    return set(re.findall(r"^\s*(--ui-[\w-]+):", css, re.M))
+
+
+def test_every_component_colour_is_a_palette_key():
+    # Each --ui- token can be recoloured by a palette, and nothing reads one
+    # that does not exist.
+    keys = {
+        f"{hue}-{step}" for hue in theme.PALETTE_HUES for step in theme.PALETTE_STEPS
+    }
+    keys.update(theme.PALETTE_SURFACES)
+    defined = _component_tokens()
+    assert {t[len("--ui-") :] for t in defined} <= keys
+    used = set()
+    for path in [
+        WEB / "tailwind" / "src" / "input.css",
+        *WEB.glob("templates/**/*.html"),
+        *WEB.glob("static/js/*.js"),
+    ]:
+        used.update(
+            re.findall(r"--ui-[a-z]+(?:-[a-z0-9]+)*", path.read_text(encoding="utf-8"))
+        )
+    assert used <= defined
+
+
+def test_component_rules_do_not_write_out_role_colours():
+    # A role colour written out cannot follow a device palette: use its
+    # --ui- token (input.css, "Component colours").
+    css = (WEB / "tailwind" / "src" / "input.css").read_text(encoding="utf-8")
+    tokens = css[css.index("@layer base {\n    :root {") :]
+    tokens = tokens[: tokens.index("\n}\n")]
+    # The rainbow (song LED mode) and the waveform lanes are pictures, not
+    # roles; they keep their colours on every device. The page gradient has
+    # its own theme key ("background").
+    rules = "\n".join(
+        line
+        for line in css.replace(tokens, "").splitlines()
+        if not re.search(r"#ff3b6f|--wf-|--page-bg-", line)
+    )
+    values = re.findall(r"--ui-[\w-]+: (#[0-9a-f]{6});", tokens)
+    assert len(values) > 30
+    for value in values:
+        assert value not in rules.lower(), value
+
+
 def test_images_come_from_the_theme_folder_only(tmp_path):
     install(tmp_path, theme_json={}, files=[("images/status-active.png", b"png")])
     (tmp_path / "private" / "secret.txt").write_text("no")
@@ -183,3 +322,42 @@ def test_no_hard_coded_billy_in_text_the_user_reads(pattern):
             if re.search(r"\bBilly\b", ALLOWED.sub("", line)):
                 found.append(f"{path.relative_to(web)}:{number}: {line.strip()[:80]}")
     assert not found, "\n".join(found)
+
+
+def test_messages_use_the_devices_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(theme, "display_name", lambda *_: "Telephone")
+    assert (
+        theme.named("Installing; Billy pauses briefly. Restart Billy.", tmp_path)
+        == "Installing; Telephone pauses briefly. Restart Telephone."
+    )
+    for unchanged in (
+        "Join Billy_Bassistant",
+        "https://github.com/Thokoop/Billy-B-assistant",
+        "/srv/Billy/file",
+        "",
+        None,
+    ):
+        assert theme.named(unchanged, tmp_path) == unchanged
+
+
+def test_software_status_names_the_device_in_an_older_updaters_messages(
+    tmp_path, monkeypatch
+):
+    from billy_runtime import system_packages, updates
+
+    monkeypatch.setattr(theme, "display_name", lambda *_: "Telephone")
+    monkeypatch.setattr(
+        system_packages, "status", lambda *_: {"message": "Billy pauses briefly"}
+    )
+    monkeypatch.setattr(updates, "state", lambda _: {})
+    monkeypatch.setattr(updates, "selection", lambda _: ({"version": "1"}, tmp_path))
+    work = {
+        "id": "a",
+        "state": "validating",
+        "message": "Checking Billy and the web interface…",
+    }
+    monkeypatch.setattr(updates, "job", lambda _: work)
+    result = updates.status(tmp_path)
+    assert result["job"]["message"] == "Checking Telephone and the web interface…"
+    assert result["packages"]["message"] == "Telephone pauses briefly"
+    assert "Billy" in work["message"]  # the stored job is left alone

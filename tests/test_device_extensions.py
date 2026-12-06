@@ -291,6 +291,29 @@ def opening_options():
     )._opening_session_options
 
 
+@pytest.mark.parametrize(
+    ('kind', 'greets', 'expected'),
+    [
+        ('prompt', True, {'greet_on_pickup': True}),
+        ('prompt', False, {}),
+        ('literal', True, {}),
+    ],
+)
+def test_a_picked_up_phone_greets_before_a_prompt_opening(kind, greets, expected):
+    pickup = definitions(
+        'application/core/button.py', ['_pickup_options'], {}
+    )._pickup_options
+    asked = []
+
+    def device_greets():
+        asked.append(True)
+        return greets
+
+    assert pickup({'kickoff_kind': kind}, device_greets) == expected
+    # Only a prompt needs a greeting, so only then is the device asked.
+    assert asked == ([True] if kind == 'prompt' else [])
+
+
 @pytest.mark.parametrize('opening', [None, {}, {'text': '   '}])
 def test_no_opening_means_a_normal_session(opening):
     assert opening_options()(opening) == {}

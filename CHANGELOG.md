@@ -4,6 +4,28 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.9.1] — 2026-12-06
+
+### Added
+
+- **GPT-Live 1.1**: GPT-Live now uses OpenAI's `gpt-live-1.1` by default, which transcribes speech more accurately and keeps a more consistent accent across languages. OpenAI retires `gpt-live-1` on June 1, 2027; it stays selectable in Voice & AI until then (marked deprecated), and a Billy that has it saved keeps using it until you pick GPT-Live 1.1.
+
+### Changed
+
+- **Home Assistant Assist Conversations**: As with the AI voice providers, Billy listens again after every answer, not only when Home Assistant asks a follow-up question, so you can keep talking; the conversation ends when you stay quiet.
+- **Device Colours**: Device software can give the web interface its own page background: six colours in `theme/theme.json` (`"background"`) replace the ocean gradient and a palette (`"palette"`) recolours buttons, selections, toggles, menus and the other accents while each keeps its meaning. Only colours can be changed. The fish looks as before, and older Billy versions ignore both settings.
+- **Faster Web Search**: Billy's web search asks its model for a quick answer (low reasoning effort), so spoken answers come back sooner. `WEB_SEARCH_REASONING_EFFORT` in `.env` changes it; empty keeps the model's default. With GPT-Live, a lookup that takes longer than a few seconds is noted for the voice, so Billy says it takes a moment if you speak meanwhile, and after six seconds of silence he says so by himself, once.
+
+### Fixed
+
+- **Device Name During Updates**: Progress messages while updating or repairing software, and the recovery page, said "Billy" on a device with another name. They now use the device's own name.
+- **Shifting Page**: The web interface moved sideways when switching between a short and a long page, such as Settings → Software and Device. The scrollbar's space is now always reserved, and choosing a settings category always starts at the top of the page instead of slightly below it.
+- **Answers Lost After a Long Reply**: With OpenAI Realtime, an answer that started right after one of Billy's longer replies could be taken for his own echo and thrown away, leaving the conversation silent until you spoke again or hung up. Speech that starts after Billy has finished now always counts as your turn.
+- **Asking for the News**: Asking for "the news" without a topic found no headlines with the default Google News source, so Billy fell back to a much slower web search. It now reads Google News' top stories. A topic none of your sources covers (such as general news with only the release feed left) is reported as such, so Billy searches the web straight away instead of reading out an unrelated feed; the same goes for weather and sports.
+- **Wi-Fi Setup on Older Installations**: A Billy first installed before 2.9.0 kept running that version's Wi-Fi check after updating, so its setup hotspot kept the old name instead of the device's own. The check now runs from the installed release (falling back to the old script when that release cannot), as does the setup button.
+
+---
+
 ## [2.9.0] — 2026-11-16
 
 ### Added

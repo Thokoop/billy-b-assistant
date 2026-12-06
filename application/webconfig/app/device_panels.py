@@ -3,7 +3,8 @@
 The fish has none. Another device adds its own settings to the Device page
 (Settings → Device): its own template, inputs saved to .env through the normal
 /save, and its own endpoints. It can also hide the fish's hardware fields it
-does not have and fix .env settings (e.g. its audio devices). A broken panel is
+does not have, offer optional ones the fish does not use (``offer``, such as
+"ha-greeting") and fix .env settings (e.g. its audio devices). A broken panel is
 logged and left out; the settings page stays.
 """
 
@@ -39,11 +40,14 @@ def install(app) -> None:
     def device_panel_context():
         panels = app.config.get("DEVICE_PANELS", [])
         hidden = set()
+        offered = set()
         for panel in panels:
             hidden.update(panel["hide"])
+            offered.update(panel.get("offer") or ())
         return {
             "device_panels": panels,
             "device_hidden": hidden,
+            "device_offered": offered,
             "device_fixed_settings": app.config.get("DEVICE_FIXED_SETTINGS", {}),
             "device_audio_test": app.config.get("DEVICE_AUDIO_TEST"),
             "device_speaker_volume": app.config.get("DEVICE_SPEAKER_VOLUME"),
@@ -81,6 +85,7 @@ def _register(app, panel: dict) -> dict:
         "icon": panel.get("icon") or "devices",
         "template": panel["template"],
         "hide": {str(item) for item in panel.get("hide") or ()},
+        "offer": {str(item) for item in panel.get("offer") or ()},
         "fixed_settings": {
             str(key): str(value)
             for key, value in (panel.get("fixed_settings") or {}).items()

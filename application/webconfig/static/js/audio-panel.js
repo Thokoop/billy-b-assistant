@@ -437,8 +437,8 @@ const AudioPanel = (() => {
         const playBtn = document.getElementById("mic-record-play-btn");
         if (!status) return;
         status.innerHTML = [
-            `<span style="color: #34d399;">Current: ${formatRms(currentRms)}</span>`,
-            `<span style="color: #67e8f9;">Avg: ${formatRms(averageRms)}</span>`,
+            `<span style="color: var(--ui-emerald-400);">Current: ${formatRms(currentRms)}</span>`,
+            `<span style="color: var(--ui-cyan-300);">Avg: ${formatRms(averageRms)}</span>`,
             `<span style="color: #ffffff;">Peak: ${formatRms(peakRms)}</span>`,
         ].join(" <span class=\"text-zinc-500\">|</span> ");
         if (playBtn) playBtn.disabled = true;

@@ -59,10 +59,9 @@ window.SettingsNavigation = (() => {
         if (focus) {
             const title = form.querySelector(`#title-${id}`);
             title?.focus({preventScroll: true});
-            // Reveal the top of the editor without placing it behind the header.
-            const headerHeight = document.querySelector('.billy-header')?.getBoundingClientRect().height || 0;
-            const top = state.root.getBoundingClientRect().top + window.scrollY - headerHeight - 16;
-            window.scrollTo({top: Math.max(0, top), behavior: 'auto'});
+            // The very top, as on every other page: a short category cannot
+            // scroll, so any other position makes a long one jump.
+            window.scrollTo({top: 0, behavior: 'auto'});
         }
         update(form);
         return true;
@@ -173,6 +172,7 @@ window.SettingsNavigation = (() => {
         }
         window.MobileSplitView?.showDetail('settings-workspace');
         writeLocation(button.dataset.settingsPath);
+        window.scrollTo({top: 0, behavior: 'auto'});
     });
 
     window.addEventListener('hashchange', restore);

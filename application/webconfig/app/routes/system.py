@@ -64,6 +64,7 @@ CONFIG_KEYS = [
     "XAI_MODEL",
     "REALTIME_AI_PROVIDER",
     "HA_SATELLITE_PORT",
+    "HA_SATELLITE_GREETING",
     "BILLY_MODEL",
     "BILLY_PINS",
     "MIC_TIMEOUT_SECONDS",
@@ -1007,6 +1008,8 @@ def _reload_core_config_if_env_changed() -> None:
 
 def _config_value_for_ui(key: str, config_module=None) -> str:
     config_module = config_module or core_config
+    if key == "SHOW_SUPPORT" and _device_software_hides_support():
+        return "false"
     value = getattr(config_module, key, "")
     # A bool from core.config would render as "True", which no template or
     # select option matches - they all compare against "true"/"false".
@@ -1343,15 +1346,79 @@ def software_rollback():
 DEVICE_SOFTWARE_MAX_BYTES = 64 * 1024**2
 
 
+def _device_software_hides_support() -> bool:
+    """Installed device software with "support": false hides Support Development."""
+    from billy_runtime.device_software import installed
+
+    try:
+        software = installed(PROJECT_ROOT)
+    except Exception:  # noqa: BLE001 - the support section is not worth an error
+        return False
+    return bool(software) and software.get('support') is False
+
+
 @bp.get('/software/device')
 def device_software_status():
+    from billy_runtime import device_updates
     from billy_runtime.device_software import installed
 
     return (
-        jsonify(installed=installed(PROJECT_ROOT)),
+        jsonify(
+            installed=installed(PROJECT_ROOT),
+            updates=device_updates.status(PROJECT_ROOT),
+        ),
         200,
         {'Cache-Control': 'no-store'},
     )
+
+
+def _device_update_action(action):
+    """Run a device_updates action for the settings page; JSON either way."""
+    # Browsers cannot submit this custom header from a cross-site HTML form.
+    if request.headers.get('X-Billy-Update') != '1':
+        return jsonify(error='Reload the settings page and try again'), 403
+    from billy_runtime import device_updates
+
+    try:
+        result = action(device_updates)
+    except device_updates.UpdateError as exc:
+        return jsonify(
+            error=f'{exc}.', updates=device_updates.status(PROJECT_ROOT)
+        ), 400
+    except (OSError, TimeoutError) as exc:
+        logger.error(f'Device software update failed: {exc}')
+        return jsonify(error='Could not update the device software.'), 500
+    return jsonify(updates=device_updates.status(PROJECT_ROOT), **(result or {}))
+
+
+@bp.post('/software/device/license')
+def device_software_license():
+    key = (request.get_json(silent=True) or {}).get('key', '')
+    return _device_update_action(
+        lambda updates: updates.set_license(PROJECT_ROOT, key) and None
+    )
+
+
+@bp.post('/software/device/check')
+def device_software_check():
+    return _device_update_action(
+        lambda updates: updates.check(PROJECT_ROOT, get_current_version()) and None
+    )
+
+
+@bp.post('/software/device/update')
+def device_software_update():
+    """Download and install the newer device software; the page restarts Billy."""
+
+    def install(updates):
+        manifest = updates.install(PROJECT_ROOT, get_current_version())
+        logger.info(
+            f"Device software updated: {manifest['title']} {manifest['version']}",
+            '🔌',
+        )
+        return {'installed': manifest}
+
+    return _device_update_action(install)
 
 
 @bp.post('/software/device')
@@ -1364,8 +1431,18 @@ def install_device_software():
     # Browsers cannot submit this custom header from a cross-site HTML form.
     if request.headers.get('X-Billy-Update') != '1':
         return jsonify(error='Reload the settings page before installing'), 403
-    from billy_runtime.device_software import install
+    from billy_runtime import device_updates
+    from billy_runtime.device_software import SignerMismatch, install
 
+    if device_updates.blocks_file_installs(PROJECT_ROOT):
+        return jsonify(
+            error=(
+                'This device software updates online with its license key. '
+                'Remove the license key to install a file.'
+            )
+        ), 403
+    # Set only after the page asked the owner to confirm (see SignerMismatch).
+    replace_signer = request.form.get('replace') == '1'
     upload = request.files.get('file')
     if upload is None or not upload.filename:
         return jsonify(error='Choose a device software file'), 400
@@ -1383,7 +1460,14 @@ def install_device_software():
                         error='This file is too large for device software'
                     ), 400
                 target.write(chunk)
-        manifest = install(incoming, PROJECT_ROOT, get_current_version())
+        manifest = install(
+            incoming,
+            PROJECT_ROOT,
+            get_current_version(),
+            replace_signer=replace_signer,
+        )
+    except SignerMismatch as exc:
+        return jsonify(error=f'{exc}.', confirm='replace_signer'), 409
     except ValueError as exc:
         return jsonify(error=f'{exc}.'), 400
     except OSError as exc:
@@ -1391,6 +1475,11 @@ def install_device_software():
         return jsonify(error='Could not install the device software.'), 500
     finally:
         incoming.unlink(missing_ok=True)
+    if replace_signer:
+        logger.warning(
+            f"Device software from another signer installed after confirmation: "
+            f"{manifest['title']} {manifest['version']}"
+        )
     logger.info(
         f"Device software installed: {manifest['title']} {manifest['version']}", '🔌'
     )
@@ -2361,6 +2450,8 @@ def auto_refresh_config():
 
         # Return updated config data
         config_data = {k: str(getattr(core_config, k, "")) for k in CONFIG_KEYS}
+        if _device_software_hides_support():
+            config_data["SHOW_SUPPORT"] = "false"
 
         # Add user profile information
         try:

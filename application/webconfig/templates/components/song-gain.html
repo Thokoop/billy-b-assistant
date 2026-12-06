@@ -1,0 +1,35 @@
+{#- A song's volume. Without motors (device_panels.py "hide") the animation
+    settings are hidden and the volume moves to Audio Files. -#}
+{% macro song_gain() %}
+                            <div>
+                                <label class="flex justify-between items-center text-sm text-zinc-300">
+                                    Gain (Volume Multiplier)
+                                    <span class="material-icons align-middle hover:text-cyan-400 cursor-pointer"
+                                          onclick="toggleTooltip(this)">help_outline</span>
+                                </label>
+                                <div class="relative">
+                                    <div data-tooltip>
+                                        Scales this song's playback volume. 1.0 is unchanged; higher is
+                                        louder, lower is quieter.
+                                    </div>
+                                    <div class="mb-2 mt-2 flex gap-2 items-center">
+                                        <div class="w-16 text-sm text-zinc-200">
+                                            <span id="song-gain-value">1.0</span>x
+                                        </div>
+                                        <input type="range"
+                                               id="song-gain"
+                                               name="gain"
+                                               min="0.1" max="3.0" step="0.1" value="1.0"
+                                               class="hidden">
+                                        <div class="relative w-full rounded-full bg-zinc-700 overflow-hidden cursor-pointer h-4"
+                                             id="song-gain-bar"
+                                             style="user-select: none;">
+                                            <div class="absolute left-0 top-0 h-full bg-emerald-500 transition-all duration-100"
+                                                 id="song-gain-fill"
+                                                 style="width: 31%;"
+                                                 data-value="1.0"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+{% endmacro %}

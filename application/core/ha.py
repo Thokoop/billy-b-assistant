@@ -14,11 +14,12 @@ def ha_available():
     return bool(HA_HOST and HA_TOKEN)
 
 
-# Which assistant Home Assistant itself prefers. Only the websocket API knows,
-# so the answer is cached: this runs in the middle of a spoken turn.
-_PREFERRED_AGENT_CACHE_SECONDS = 600.0
-_preferred_agent: str | None = None
-_preferred_agent_checked_at = 0.0
+# Home Assistant's preferred Assist pipeline (its assistant, voice and
+# language). Only the websocket API knows, so the answer is cached: this runs
+# in the middle of a spoken turn.
+_PREFERRED_PIPELINE_CACHE_SECONDS = 600.0
+_preferred_pipeline: dict | None = None
+_preferred_pipeline_checked_at = 0.0
 
 
 def _websocket_url(host: str) -> str:
@@ -30,18 +31,26 @@ def _websocket_url(host: str) -> str:
     return base + "/api/websocket"
 
 
-async def preferred_agent_id(force: bool = False) -> str:
-    """The conversation agent of Home Assistant's preferred Assist pipeline."""
-    global _preferred_agent, _preferred_agent_checked_at
-    if not ha_available():
-        return ""
-    fresh = (
-        time.monotonic() - _preferred_agent_checked_at < _PREFERRED_AGENT_CACHE_SECONDS
-    )
-    if not force and _preferred_agent is not None and fresh:
-        return _preferred_agent
+def _http_url(host: str, path: str) -> str:
+    base = host.rstrip("/")
+    if "://" not in base:
+        base = "http://" + base
+    return base + path
 
-    agent = ""
+
+async def preferred_pipeline(force: bool = False) -> dict:
+    """Home Assistant's preferred Assist pipeline; {} if it cannot be read."""
+    global _preferred_pipeline, _preferred_pipeline_checked_at
+    if not ha_available():
+        return {}
+    fresh = (
+        time.monotonic() - _preferred_pipeline_checked_at
+        < _PREFERRED_PIPELINE_CACHE_SECONDS
+    )
+    if not force and _preferred_pipeline is not None and fresh:
+        return _preferred_pipeline
+
+    found: dict = {}
     try:
         # No connect-timeout argument here on purpose: its type changed across
         # aiohttp versions, and shipped Billys do not all run the same one.
@@ -60,19 +69,77 @@ async def preferred_agent_id(force: bool = False) -> str:
                 message = await ws.receive_json(timeout=5)
                 if message.get("id") == 1 and message.get("type") == "result":
                     break
-            result = message.get("result") or {}
-            preferred = result.get("preferred_pipeline")
-            for pipeline in result.get("pipelines") or []:
-                if pipeline.get("id") == preferred:
-                    agent = str(pipeline.get("conversation_engine") or "").strip()
-                    break
+            found = select_preferred_pipeline(message.get("result") or {})
     except Exception as exc:
         logger.warning(f"Could not read Home Assistant's preferred assistant: {exc}")
-        agent = ""
+        found = {}
 
-    _preferred_agent = agent
-    _preferred_agent_checked_at = time.monotonic()
-    return agent
+    _preferred_pipeline = found
+    _preferred_pipeline_checked_at = time.monotonic()
+    return found
+
+
+def select_preferred_pipeline(result: dict) -> dict:
+    """The preferred pipeline in an ``assist_pipeline/pipeline/list`` result."""
+    preferred = result.get("preferred_pipeline")
+    for pipeline in result.get("pipelines") or []:
+        if pipeline.get("id") == preferred:
+            return pipeline
+    return {}
+
+
+async def preferred_agent_id(force: bool = False) -> str:
+    """The conversation agent of Home Assistant's preferred Assist pipeline."""
+    pipeline = await preferred_pipeline(force)
+    return str(pipeline.get("conversation_engine") or "").strip()
+
+
+def tts_url_request(pipeline: dict, message: str) -> dict | None:
+    """``/api/tts_get_url`` body for the pipeline's voice; None without TTS."""
+    engine = str(pipeline.get("tts_engine") or "").strip()
+    if not engine:
+        return None
+    body: dict = {"engine_id": engine, "message": message}
+    language = str(pipeline.get("tts_language") or "").strip()
+    if language:
+        body["language"] = language
+    voice = str(pipeline.get("tts_voice") or "").strip()
+    if voice:
+        body["options"] = {"voice": voice}
+    return body
+
+
+async def tts_url(message: str) -> str | None:
+    """A URL of ``message`` spoken in Home Assistant's preferred pipeline's
+    voice, or None (no token, no TTS in the pipeline, or an error)."""
+    if not ha_available() or not message.strip():
+        return None
+    body = tts_url_request(await preferred_pipeline(), message)
+    if body is None:
+        logger.info("Home Assistant's preferred assistant has no voice set.")
+        return None
+    headers = {
+        "Authorization": f"Bearer {HA_TOKEN}",
+        "Content-Type": "application/json",
+    }
+    try:
+        async with (
+            aiohttp.ClientSession() as session,
+            session.post(
+                _http_url(HA_HOST, "/api/tts_get_url"), headers=headers, json=body
+            ) as resp,
+        ):
+            if resp.status != 200:
+                logger.warning(f"Home Assistant speech returned HTTP {resp.status}")
+                return None
+            data = await resp.json()
+    except Exception as exc:
+        logger.warning(f"Could not get speech from Home Assistant: {exc}")
+        return None
+    url = str(data.get("url") or data.get("path") or "")
+    if url.startswith("/"):
+        url = _http_url(HA_HOST, url)
+    return url or None
 
 
 async def resolve_agent_id() -> str:

@@ -91,10 +91,19 @@ def _clamp_max_items(raw_value: Any, default: int = 3) -> int:
 
 def _get_headlines_digest(args: dict[str, Any], max_items: int) -> DigestResult:
     query = str(args.get("query") or "").strip()
-    subject = str(args.get("subject") or query).strip().lower()
+    topic = str(args.get("subject") or "").strip().lower()
+    subject = topic or query.lower()
     sources = load_news_sources()
 
-    matching_sources = _select_matching_sources(sources, subject)
+    matching_sources = _select_matching_sources(sources, subject, strict=bool(topic))
+    if sources and not matching_sources:
+        return DigestResult(
+            ok=False,
+            category="headlines",
+            summary=f"None of the configured news sources covers {subject}.",
+            items=[],
+            error="No news source for this topic",
+        )
     if not matching_sources:
         if logger.get_level().name == "VERBOSE":
             logger.verbose(
@@ -185,7 +194,7 @@ def _get_weather_digest(args: dict[str, Any]) -> DigestResult:
 
 
 def _select_matching_sources(
-    sources: list[dict[str, Any]], subject: str = ""
+    sources: list[dict[str, Any]], subject: str = "", strict: bool = True
 ) -> list[dict[str, Any]]:
     available = list(sources)
     if not available:
@@ -197,6 +206,13 @@ def _select_matching_sources(
         ]
         if subject_any:
             return subject_any
+        if not strict:
+            # A search term, not a topic: every source can be searched or
+            # filtered for it.
+            return available
+        # A source without topics is a general one. Never pass off an
+        # unrelated feed (say, the release notes) as the news asked for.
+        return [source for source in available if not source.get("topics")]
 
     return available
 
@@ -437,10 +453,25 @@ def _resolve_source_fetch_url(source: dict[str, Any], query: str) -> str:
     if "{{query}}" in resolved:
         normalized_query = query.strip()
         if not normalized_query:
-            return ""
+            # Plain "what's the news?": a search feed has nothing to search
+            # for, but Google News (the default source) has a top stories feed.
+            return _google_news_top_stories_url(resolved)
         resolved = resolved.replace("{{query}}", quote_plus(normalized_query))
 
     return resolved
+
+
+def _google_news_top_stories_url(search_url: str) -> str:
+    """Google News' top stories for a ``/rss/search?q={{query}}`` URL; else ""."""
+    parsed = urlparse(search_url)
+    if parsed.netloc.lower() != "news.google.com" or parsed.path != "/rss/search":
+        return ""
+    params = [
+        part
+        for part in parsed.query.split("&")
+        if part and not part.startswith("q=") and "{{query}}" not in part
+    ]
+    return parsed._replace(path="/rss", query="&".join(params)).geturl()
 
 
 def _format_pub_date(pub_date: str) -> str | None:

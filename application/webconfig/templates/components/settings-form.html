@@ -334,9 +334,11 @@
                                 Listen to generated wake-up clips before using them.
                             </div>
                             <select id="OPENAI_LIVE_MODEL" name="OPENAI_LIVE_MODEL" class="field mt-1">
-                                <option value="gpt-live-1" {% if config.get('OPENAI_LIVE_MODEL', 'gpt-live-1') == 'gpt-live-1' %}selected{% endif %}>GPT-Live 1</option>
-                                {% if config.get('OPENAI_LIVE_MODEL') and config.get('OPENAI_LIVE_MODEL') != 'gpt-live-1' %}
-                                <option value="{{ config.get('OPENAI_LIVE_MODEL') }}" selected>{{ config.get('OPENAI_LIVE_MODEL') }}</option>
+                                {% set live_model = config.get('OPENAI_LIVE_MODEL') or 'gpt-live-1.1' %}
+                                <option value="gpt-live-1.1" {% if live_model == 'gpt-live-1.1' %}selected{% endif %}>GPT-Live 1.1</option>
+                                <option value="gpt-live-1" {% if live_model == 'gpt-live-1' %}selected{% endif %}>GPT-Live 1 (deprecated, ends June 2027)</option>
+                                {% if live_model not in ['gpt-live-1.1', 'gpt-live-1'] %}
+                                <option value="{{ live_model }}" selected>{{ live_model }}</option>
                                 {% endif %}
                             </select>
                         </div>
@@ -1364,7 +1366,7 @@
 
                             <div id="mic-average-line"
                                  class="absolute top-0 bottom-0 hidden"
-                                 style="left: 0%; width: 1px; transform: translateX(-50%); background-color: #67e8f9; box-shadow: 0 0 0 1px rgba(8, 47, 73, 0.65); z-index: 20;"
+                                 style="left: 0%; width: 1px; transform: translateX(-50%); background-color: var(--ui-cyan-300); box-shadow: 0 0 0 1px rgba(8, 47, 73, 0.65); z-index: 20;"
                                  title="10-second average RMS">
                             </div>
                             <div id="mic-peak-line"
@@ -1673,6 +1675,26 @@
                                value="{{ config.get('HA_SATELLITE_PORT') or '6053' }}">
                     </div>
                 </div>
+                {% if "ha-greeting" in device_offered|default([]) %}
+                <div class="relative">
+                    <label for="HA_SATELLITE_GREETING"
+                           class="flex justify-between items-center text-sm text-zinc-300 relative">
+                        Greeting
+                        <span class="material-icons align-middle hover:text-cyan-400 cursor-pointer ml-1"
+                              onclick="toggleTooltip(this)">help_outline</span>
+                    </label>
+                    <div class="relative">
+                        <div data-tooltip>
+                            What Home Assistant says, in its own voice, when you lift the handset; then it listens.
+                            Leave empty to start listening straight away. Uses the voice of Home Assistant's
+                            preferred assistant and needs the token above.
+                        </div>
+                        <input type="text" maxlength="200" class="field mt-1"
+                               id="HA_SATELLITE_GREETING" name="HA_SATELLITE_GREETING"
+                               value="{{ config.get('HA_SATELLITE_GREETING', 'Hello?') }}">
+                    </div>
+                </div>
+                {% endif %}
                 <div class="text-sm text-zinc-300 space-y-2" id="ha-assist-setup">
                     <p>
                         {{ device_name|default('Billy') }} joins Home Assistant as a voice satellite. After saving and

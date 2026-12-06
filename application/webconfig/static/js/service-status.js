@@ -118,9 +118,9 @@ const ServiceStatus = (() => {
         if (statusEl.textContent !== label) statusEl.textContent = label;
         statusEl.title = label;
         const dot = document.getElementById('service-status-dot');
-        const tone = status === 'failed' || activityState === 'error' ? '#fb7185'
-            : status === 'active' ? (['bt_media', 'in_call', 'ringing'].includes(activityState) ? '#60a5fa' : '#34d399')
-            : ['starting', 'activating', 'restarting', 'stopping', 'deactivating'].includes(status) ? '#fbbf24' : '#94a3b8';
+        const tone = status === 'failed' || activityState === 'error' ? 'var(--ui-rose-400)'
+            : status === 'active' ? (['bt_media', 'in_call', 'ringing'].includes(activityState) ? '#60a5fa' : 'var(--ui-emerald-400)')
+            : ['starting', 'activating', 'restarting', 'stopping', 'deactivating'].includes(status) ? 'var(--ui-amber-400)' : '#94a3b8';
         if (dot) dot.style.backgroundColor = tone;
         updateBluetoothIndicator(window.billyWebSocket?.getBluetoothStatus?.());
         statusEl.classList.remove("text-emerald-500", "text-amber-500", "text-rose-500");

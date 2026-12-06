@@ -21,6 +21,26 @@ from .mic_manager_wrapper import MicManagerWrapper
 
 _tool_messages = ContextVar('live_tool_messages', default=None)
 
+# A tool still running after this long gets a quiet note to the voice model
+# (session.thinking.append: not spoken, used if the user speaks meanwhile).
+SLOW_TOOL_NOTE_SECONDS = 3.0
+# Still running after this long (counted from the start): one spoken update
+# (session.commentary.append, paraphrased aloud), so a silent user is not left
+# waiting without a word.
+SLOW_TOOL_SPOKEN_SECONDS = 6.0
+PROGRESS_EVENT_PREFIX = 'billy-progress-'
+# A phone that rang for a prompt is picked up while the backend still prepares
+# what Billy called about: the voice greets the person at once instead.
+PICKUP_GREETING_NOTE = (
+    'The person just picked up the phone you called. Greet them now with one '
+    'short line, in character, without saying yet why you called.'
+)
+_TOOL_ACTIVITY = {
+    'web_search': 'searching the web',
+    'get_news_digest': 'looking up the news',
+    'smart_home_command': 'asking Home Assistant',
+}
+
 
 class LiveMicrophone(MicManagerWrapper):
     """Use the existing capture/uplink/AEC, with a continuous Live timeline."""
@@ -53,6 +73,10 @@ class LiveMicrophone(MicManagerWrapper):
             self._uplink.submit(samples)
         else:
             self._store_prebuffer(samples)
+
+    def discard_prebuffer(self):
+        """Drop audio captured before the session connected."""
+        self._clear_prebuffer()
 
     def _report_uplink(self, metrics):
         # Include the idle gate in the existing, rate-limited verbose report.
@@ -104,6 +128,8 @@ class LiveSession:
         self.started_at = time.monotonic()
         self.audible_intervals = deque()
         self.finishing_tool = None
+        # Set when GPT-Live rejects a progress note: no more for this session.
+        self.progress_notes_off = False
         # Connections replaced by a voice handover, still draining their usage.
         self.retiring = set()
 
@@ -178,12 +204,24 @@ class LiveSession:
                 return
             s.last_activity[0] = time.time()
             s.session_initialized = True
-            s.mic_manager.flush_prebuffer()
+            prompt_opening = bool(s.kickoff_text) and s.kickoff_kind != 'literal'
+            if prompt_opening:
+                # Billy speaks first: words caught while the line connected
+                # (a "hello?" at pickup) must not become the first turn.
+                s.mic_manager.discard_prebuffer()
+            else:
+                s.mic_manager.flush_prebuffer()
             s.audio_handler.ensure_playback_worker()
             self.receiver = asyncio.create_task(self.receive())
             self.monitor = asyncio.create_task(self.watch_playback())
             self.caption_task = asyncio.create_task(self.publish_transcript())
-            if s.kickoff_text and s.kickoff_kind != 'literal':
+            if prompt_opening and getattr(s, 'greet_on_pickup', False):
+                await self._progress(
+                    'session.commentary.append',
+                    f'{PROGRESS_EVENT_PREFIX}pickup',
+                    PICKUP_GREETING_NOTE,
+                )
+            if prompt_opening:
                 # Typed requests belong to Responses, not a fabricated voice
                 # turn. They come from the app (an MQTT "say" prompt, a
                 # device), not from the person: a developer message, so the
@@ -373,9 +411,18 @@ class LiveSession:
         elif kind == 'response.event':
             await self.backend_event(event)
         elif kind == 'error':
-            raise RuntimeError(
-                (event.get('error') or {}).get('message') or 'GPT-Live error'
+            error = event.get('error') or {}
+            source = str(
+                error.get('client_event_id') or event.get('client_event_id') or ''
             )
+            if source.startswith(PROGRESS_EVENT_PREFIX):
+                # Only a progress note was refused; the conversation is fine.
+                self.progress_notes_off = True
+                logger.warning(
+                    f'GPT-Live refused a progress note: {error.get("message") or error}'
+                )
+                return
+            raise RuntimeError(error.get('message') or 'GPT-Live error')
 
     async def publish_transcript(self):
         while self.session.session_active.is_set() and not self.closing:
@@ -486,10 +533,56 @@ class LiveSession:
             await self.send({'type': 'response.create'})
         self.session.last_activity[0] = time.time()
 
+    async def _note_slow_tool(self, name, call_id):
+        """Tell the voice model that a tool is still running.
+
+        First a quiet note (used if the user speaks meanwhile), later one
+        update it says aloud. Both are true at the time: the tool is running.
+        """
+        activity = _TOOL_ACTIVITY.get(name, 'working on the request')
+        await asyncio.sleep(SLOW_TOOL_NOTE_SECONDS)
+        await self._progress(
+            'session.thinking.append',
+            f'{PROGRESS_EVENT_PREFIX}{call_id}',
+            f'Still {activity} for the user; the result is not in yet. '
+            'If the user speaks meanwhile, you may say it takes a moment. '
+            'Do not guess or announce the result before it arrives.',
+        )
+        await asyncio.sleep(max(0.0, SLOW_TOOL_SPOKEN_SECONDS - SLOW_TOOL_NOTE_SECONDS))
+        if self.session.state.assistant_speaking:
+            return  # already talking: nothing to fill
+        if await self._progress(
+            'session.commentary.append',
+            f'{PROGRESS_EVENT_PREFIX}spoken-{call_id}',
+            f'Still {activity}; it takes a moment. The result is not in yet.',
+        ):
+            logger.info(f'GPT-Live: {name} is still running; telling the user.', '⏳')
+
+    async def _progress(self, kind, event_id, content) -> bool:
+        if self.progress_notes_off:
+            return False
+        try:
+            await self.send({
+                'type': kind,
+                'event_id': event_id[:512],
+                # Responses delegation takes no delegation ID here.
+                'delegation_id': None,
+                'content': content,
+            })
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.verbose(f'GPT-Live progress update not sent: {exc}', '⏳')
+            return False
+        if kind == 'session.thinking.append':
+            logger.verbose('GPT-Live: a tool is slow; noted it for the voice.', '⏳')
+        return True
+
     async def run_tool(self, item, response_id):
         messages = []
         token = _tool_messages.set(messages)
         call_id = item['call_id']
+        note = asyncio.create_task(self._note_slow_tool(item.get('name'), call_id))
         try:
             async with asyncio.timeout(45), self.tool_lock:
                 args = json.loads(item.get('arguments') or '{}')
@@ -517,6 +610,7 @@ class LiveSession:
                 },
             })
         finally:
+            note.cancel()
             _tool_messages.reset(token)
         if self.closing or not self.session.session_active.is_set():
             return

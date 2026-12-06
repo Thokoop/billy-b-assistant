@@ -360,7 +360,7 @@ const SongsManager = (() => {
         // with no gradient/text inside the bar anymore (the tab itself says
         // "Rainbow"), a plain white label reads better than the same muted
         // gray the dot uses.
-        const dotColor = mode === 'solid' ? songLedColorValue : mode === 'off' ? '#52525b' : '#71717a';
+        const dotColor = mode === 'solid' ? songLedColorValue : mode === 'off' ? 'var(--ui-zinc-600)' : 'var(--ui-zinc-500)';
         if (dot) dot.style.background = dotColor;
         if (labelWrap) labelWrap.style.color = mode === 'rainbow' ? '#fff' : dotColor;
 

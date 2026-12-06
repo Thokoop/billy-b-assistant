@@ -111,6 +111,20 @@ def test_live_retains_hidden_realtime_values_and_selected_models():
     assert '<option value="gpt-6-sol" selected>' in html
 
 
+@pytest.mark.parametrize(
+    'saved, selected',
+    [(None, 'gpt-live-1.1'), ('', 'gpt-live-1.1'), ('gpt-live-1', 'gpt-live-1')],
+)
+def test_live_model_defaults_to_1_1_and_keeps_a_saved_model(saved, selected):
+    config = {'REALTIME_AI_PROVIDER': 'gpt-live'}
+    if saved is not None:
+        config['OPENAI_LIVE_MODEL'] = saved
+    html = render(config)
+    options = re.findall(r'<option value="(gpt-live-[^"]*)"( selected)?', html)
+    assert [value for value, _ in options] == ['gpt-live-1.1', 'gpt-live-1']
+    assert [value for value, mark in options if mark] == [selected]
+
+
 def test_hiding_live_controls_does_not_disable_saving_their_realtime_values():
     controls = Controls(render({'REALTIME_AI_PROVIDER': 'gpt-live'}))
     for name in ['WEB_SEARCH_ENABLED']:
@@ -463,3 +477,19 @@ def test_home_assistant_assist_needs_a_token_to_be_chosen(
     assert match
     assert (' disabled' in match[1]) is disabled
     assert match[2].strip() == label
+
+
+@pytest.mark.parametrize('offered', [(), ('ha-greeting',)])
+def test_greeting_setting_only_for_a_device_that_greets(offered):
+    app = Flask(__name__, template_folder=str(ROOT / 'application/webconfig/templates'))
+    with app.test_request_context('/settings'):
+        html = render_template(
+            'components/settings-form.html',
+            config={'REALTIME_AI_PROVIDER': 'home-assistant', 'HA_TOKEN': 'synthetic'},
+            settings_category='home-assistant',
+            device_offered=set(offered),
+        )
+    shown = 'name="HA_SATELLITE_GREETING"' in html
+    assert shown is bool(offered)
+    if shown:
+        assert 'value="Hello?"' in html  # the default, as in core.config

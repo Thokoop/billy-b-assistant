@@ -59,6 +59,7 @@ def app_with_panel(monkeypatch, tmp_path):
         'context': lambda: {'delay': '7'},
         'blueprint': extra,
         'hide': ['motors', 'led', 'audio-devices', 'wakeword', 'mic-gain'],
+        'offer': ['ha-greeting'],
         'audio_test': {
             'open': lambda timeout: (True, ''),
             'close': lambda: None,
@@ -166,9 +167,9 @@ def test_fish_page_shows_all_hardware(monkeypatch):
 
         html = render_template_string(
             '{% for f in ["motors", "led"] %}{{ f in device_hidden }}{% endfor %}'
-            '{{ device_fixed_settings }}'
+            '{{ device_fixed_settings }}{{ "ha-greeting" in device_offered }}'
         )
-    assert html == 'FalseFalse{}'
+    assert html == 'FalseFalse{}False'
 
 
 def test_unknown_category_still_404(app_with_panel):
@@ -355,3 +356,42 @@ def test_panel_can_offer_its_own_volume_steps(monkeypatch):
     assert module._speaker_volume({'steps': ['x'], 'get': len, 'set': len}) is None
     assert module._speaker_volume({'steps': ['x', 'y']}) is None
     assert module._speaker_volume(True) is None
+
+
+def test_device_offers_the_home_assistant_greeting(app_with_panel):
+    app, _ = app_with_panel
+    html = app.test_client().get('/settings/home-assistant').text
+    assert 'name="HA_SATELLITE_GREETING"' in html
+
+
+@pytest.mark.parametrize('hidden', [set(), {'motors'}])
+def test_songs_hide_animation_without_motors_but_keep_the_volume(hidden):
+    from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+    templates = ROOT / 'application/webconfig/templates'
+    env = Environment(
+        loader=FileSystemLoader(templates), autoescape=select_autoescape()
+    )
+    env.globals.update(url_for=lambda *args, **kwargs: '/', config={})
+    html = env.get_template('songs.html').render(device_hidden=hidden)
+    animation = html.index('id="section-song-animation"')
+    tag = html[animation : html.index('>', animation)]
+    drums = html.index('id="drums-card"')
+    drums_tag = html[drums : html.index('>', drums)]
+    audio_files = html[html.index('id="section-song-audio"') : animation]
+    gain = html.index('id="song-gain"')
+    assert 'id="vocals-file"' in audio_files and 'id="full-file"' in audio_files
+    assert html.count('id="song-gain"') == 1
+    if hidden:
+        # The phone: no movement to set, but a song's volume still is.
+        assert 'hidden' in tag
+        assert gain < animation  # under Audio Files
+        assert 'hidden' in drums_tag
+        assert 'mouth' not in audio_files.split('<!-- Animation')[0]
+        assert 'tail animation' not in audio_files
+    else:
+        assert 'hidden' not in tag
+        assert gain > animation
+        assert 'hidden' not in drums_tag
+        assert 'Drives mouth movement' in audio_files
+        assert 'Drums stem for automatic tail animation' in audio_files

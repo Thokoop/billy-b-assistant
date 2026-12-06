@@ -244,7 +244,7 @@ def test_live_configuration_is_not_realtime(live):
     p = live.provider.LiveProvider('key', backend_model='gpt-6-luna')
     cfg = p.session_config(instructions, tools, voice='vesper')
     assert p._get_websocket_uri() == 'wss://api.openai.com/v1/live/sessions'
-    assert cfg['model'] == 'gpt-live-1'
+    assert cfg['model'] == 'gpt-live-1.1'
     assert cfg['audio'] == {
         'format': {'type': 'audio/pcm', 'rate': 24000},
         'output': {'voice': 'vesper'},
@@ -518,9 +518,12 @@ def test_speaking_ends_when_audio_was_played_not_when_backend_completes(
     asyncio.run(run())
 
 
-@pytest.mark.parametrize('kind', ['prompt', 'literal'])
+@pytest.mark.parametrize(
+    'kind, pickup',
+    [('prompt', False), ('prompt', True), ('literal', False), ('literal', True)],
+)
 def test_session_lifecycle_and_mqtt_literal_is_not_a_backend_command(
-    live, monkeypatch, kind
+    live, monkeypatch, kind, pickup
 ):
     s, e = live.session, live.engine
     fake_mic = Mock()
@@ -552,6 +555,7 @@ def test_session_lifecycle_and_mqtt_literal_is_not_a_backend_command(
     s.state.reset_for_new_session = Mock()
     s.kickoff_text = 'Turn off all lights'
     s.kickoff_kind = kind
+    s.greet_on_pickup = pickup
     s._set_idle_state = Mock()
     s.error_handler = SimpleNamespace(play_error_sound=AsyncMock())
     s.realtime_ai_provider.connect = AsyncMock(return_value=s.ws)
@@ -596,15 +600,29 @@ def test_session_lifecycle_and_mqtt_literal_is_not_a_backend_command(
             assert ws.sent == []  # no tool command, even for imperative text
         else:
             s.realtime_ai_provider.generate_audio_clip.assert_not_awaited()
+            # A phone picked up for this prompt greets before the backend
+            # has prepared what Billy called about.
             assert [m['type'] for m in ws.sent] == [
+                *(['session.commentary.append'] if pickup else []),
                 'response.item.create',
                 'response.create',
             ]
+            if pickup:
+                greeting = ws.sent[0]
+                assert greeting['event_id'] == 'billy-progress-pickup'
+                assert greeting['delegation_id'] is None
+                assert 'picked up' in greeting['content']
         await stop()
         await asyncio.wait_for(running, 2)
         assert ws.closed and s.ws is None
         fake_mic.start.assert_called_once()
-        fake_mic.flush_prebuffer.assert_called_once()
+        if kind == 'prompt':
+            # Billy speaks first: a "hello?" while connecting is not a turn.
+            fake_mic.discard_prebuffer.assert_called_once()
+            fake_mic.flush_prebuffer.assert_not_called()
+        else:
+            fake_mic.flush_prebuffer.assert_called_once()
+            fake_mic.discard_prebuffer.assert_not_called()
         s.error_handler.play_error_sound.assert_not_awaited()
         s._set_idle_state.assert_called_once()
 
@@ -1875,3 +1893,115 @@ def test_voice_prompt_asks_for_one_greeting_after_identification(live):
     assert 'One greeting, not two.' in voice
     voice, _ = live.provider.split_instructions('Be Billy', [{'name': 'get_mood'}])
     assert 'One greeting' not in voice
+
+
+@pytest.mark.parametrize(('delay', 'noted'), [(0.05, True), (0.0, False)])
+def test_slow_tool_gets_a_quiet_note_for_the_voice(live, monkeypatch, delay, noted):
+    monkeypatch.setattr(live.module, 'SLOW_TOOL_NOTE_SECONDS', 0.01)
+    monkeypatch.setattr(live.module, 'SLOW_TOOL_SPOKEN_SECONDS', 10.0)
+
+    async def run():
+        e, s = live.engine, live.session
+        e.tools = [{'name': 'web_search'}]
+
+        async def handler(name, args, call_id):
+            await asyncio.sleep(delay)
+            await s._ws_send_json({
+                'type': 'conversation.item.create',
+                'item': {
+                    'type': 'function_call_output',
+                    'call_id': call_id,
+                    'output': '{"ok": true}',
+                },
+            })
+
+        s.function_handler.handle.side_effect = handler
+        item = {
+            'type': 'function_call',
+            'name': 'web_search',
+            'arguments': '{"query": "news"}',
+            'call_id': 'c1',
+        }
+        await e.run_tool(item, 'r1')
+        await asyncio.sleep(0.03)  # a cancelled note must stay unsent
+        notes = [m for m in s.ws.sent if m['type'] == 'session.thinking.append']
+        if not noted:
+            assert notes == []
+            return
+        assert notes == [
+            {
+                'type': 'session.thinking.append',
+                'event_id': 'billy-progress-c1',
+                'delegation_id': None,
+                'content': notes[0]['content'],
+            }
+        ]
+        assert 'searching the web' in notes[0]['content']
+        # The note went out before the tool's result.
+        types = [m['type'] for m in s.ws.sent]
+        assert types.index('session.thinking.append') < types.index(
+            'response.item.create'
+        )
+
+    asyncio.run(run())
+
+
+def test_refused_progress_note_does_not_end_the_conversation(live):
+    async def run():
+        e = live.engine
+        await e.handle({
+            'type': 'error',
+            'error': {'message': 'not allowed', 'client_event_id': 'billy-progress-c1'},
+        })
+        assert e.progress_notes_off is True
+        with pytest.raises(RuntimeError, match='real failure'):
+            await e.handle({'type': 'error', 'error': {'message': 'real failure'}})
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize('speaking', [False, True])
+def test_a_long_tool_gets_one_spoken_update(live, monkeypatch, speaking):
+    monkeypatch.setattr(live.module, 'SLOW_TOOL_NOTE_SECONDS', 0.01)
+    monkeypatch.setattr(live.module, 'SLOW_TOOL_SPOKEN_SECONDS', 0.03)
+
+    async def run():
+        e, s = live.engine, live.session
+        e.tools = [{'name': 'web_search'}]
+        s.state.assistant_speaking = speaking
+
+        async def handler(name, args, call_id):
+            await asyncio.sleep(0.1)
+            await s._ws_send_json({
+                'type': 'conversation.item.create',
+                'item': {
+                    'type': 'function_call_output',
+                    'call_id': call_id,
+                    'output': '{"ok": true}',
+                },
+            })
+
+        s.function_handler.handle.side_effect = handler
+        item = {
+            'type': 'function_call',
+            'name': 'web_search',
+            'arguments': '{"query": "sports"}',
+            'call_id': 'c9',
+        }
+        await e.run_tool(item, 'r1')
+        spoken = [m for m in s.ws.sent if m['type'] == 'session.commentary.append']
+        if speaking:
+            assert spoken == []  # Billy is already talking
+            return
+        assert len(spoken) == 1
+        assert spoken[0]['event_id'] == 'billy-progress-spoken-c9'
+        assert spoken[0]['delegation_id'] is None
+        assert 'Still searching the web' in spoken[0]['content']
+        types = [m['type'] for m in s.ws.sent]
+        assert (
+            types.index('session.thinking.append')
+            < types.index('session.commentary.append')
+            < types.index('response.item.create')
+        )
+
+    asyncio.run(run())

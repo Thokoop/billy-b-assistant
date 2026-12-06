@@ -115,6 +115,18 @@ test('canonical and legacy links select Software; onboarding still locks Voice &
     }
 });
 
+test('choosing a category starts at the top of the page, also for a long one', () => {
+    const h = harness();
+    const scrolls = [];
+    h.ctx.scrollTo = options => scrolls.push(options.top);
+    // Space above the workspace must not become a scroll offset.
+    h.root.getBoundingClientRect = () => ({top: 92, height: 1800});
+    h.buttons[2].fire('click');
+    h.ctx.scrollY = 500;
+    h.buttons[1].fire('click');
+    assert.deepEqual(scrolls, [0, 0]);
+});
+
 test('category links use path history while modified clicks retain native browser behavior', () => {
     const h = harness();
     h.fields[0].value = 'unfinished secret'; h.file.files = [{name: 'draft.file'}];

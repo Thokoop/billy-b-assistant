@@ -28,6 +28,8 @@ MAX_LISTEN_SECONDS = 20.0
 EVENT_TIMEOUT = 30.0
 STREAM_START_GRACE = 2.0
 WAKE_UP_CLIP_TIMEOUT = 6.0
+# Getting the greeting's speech from Home Assistant; listening starts anyway.
+GREETING_TIMEOUT = 4.0
 MIC_QUEUE_BLOCKS = 50  # about 2 s of capture at 40 ms blocks
 
 
@@ -99,6 +101,8 @@ class HaAssistSession:
         hardware=None,
         announcement=None,
         wake_word_phrase='',
+        autofollowup='auto',
+        greeting='',
         **_,
     ):
         # Opening-line options (kickoff_text, ...) need Billy's own voice
@@ -110,6 +114,12 @@ class HaAssistSession:
         # Billy's own wake word started this session; Home Assistant hears it
         # with the first run only.
         self._wake_word_phrase = wake_word_phrase or ''
+        # Like Billy's own sessions: after an answer Billy listens again
+        # ("auto"/"always") until a follow-up stays silent; "never" answers
+        # once. Home Assistant asking a follow-up question always continues.
+        self.autofollowup = autofollowup
+        # Said in Home Assistant's voice before listening (phone pickup).
+        self._greeting = greeting or ''
         self.interrupt_event = interrupt_event or threading.Event()
         self.loop: asyncio.AbstractEventLoop | None = None
         self.session_active = threading.Event()
@@ -247,6 +257,8 @@ class HaAssistSession:
                 played = await self._play_announcement(announcement)
                 if not (played and announcement.start_conversation):
                     return
+            elif self._greeting:
+                await self._play_greeting(self._greeting)
             while not self._should_stop():
                 self._interrupted = False
                 self._turn_task = asyncio.create_task(self._turn())
@@ -294,6 +306,33 @@ class HaAssistSession:
         success = played > 0 and not cancelled()
         announcement.finish(success)
         return success
+
+    async def _play_greeting(self, text: str) -> None:
+        """Say ``text`` in Home Assistant's voice; on failure, just listen."""
+        from .service import decode_to_playback
+
+        def cancelled() -> bool:
+            return self._should_stop() or self._interrupted
+
+        try:
+            url = await asyncio.wait_for(
+                self.service.greeting_url(text), GREETING_TIMEOUT
+            )
+        except Exception as exc:
+            logger.warning(f'Home Assistant could not say the greeting: {exc}')
+            url = None
+        if not url or cancelled():
+            return
+        self._speaking = True
+        self.hardware.speaking_started()
+        self.hardware.set_state('speaking')
+        try:
+            await decode_to_playback(url, self.hardware.play, cancelled=cancelled)
+            await self.hardware.wait_playback(cancelled)
+        except Exception as exc:
+            logger.warning(f'Home Assistant greeting failed: {exc}')
+        finally:
+            self._speaking = False
 
     async def _wait_for_wake_up_clip(self) -> None:
         deadline = time.monotonic() + WAKE_UP_CLIP_TIMEOUT
@@ -404,7 +443,7 @@ class HaAssistSession:
                 logger.warning(f'Dropped {dropped} microphone blocks (network slow).')
 
     async def _await_answer(self) -> bool:
-        keep_going = False
+        keep_going = answered = False
         run_ended = stream_started = stream_ended = has_tts = False
         queue = self._events
         while not self._should_stop():
@@ -424,6 +463,7 @@ class HaAssistSession:
             elif kind == Event.INTENT_END:
                 self.conversation_id = data.get('conversation_id', '')
                 keep_going = data.get('continue_conversation') == '1'
+                answered = True
             elif kind == Event.TTS_START and data.get('text'):
                 logger.info(f'Home Assistant answers: {data["text"]}', '💬')
             elif kind == Event.TTS_END:
@@ -447,4 +487,6 @@ class HaAssistSession:
         if self._speaking:
             await self.hardware.wait_playback(self._should_stop)
         self._speaking = False
+        if answered and not keep_going and self.autofollowup != 'never':
+            keep_going = True
         return keep_going and not self._should_stop()

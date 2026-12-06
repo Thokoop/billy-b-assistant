@@ -65,6 +65,16 @@ yellow/green (waveform lanes).
 | `--color-ink-muted` | zinc-400 | Muted text inside component CSS; the same grey as `text-zinc-400` |
 | `--color-focus` | cyan-300 | Focus outline |
 
+**Component colours** (`--ui-*`, `@layer base` in `input.css`): component
+rules read these, never a written-out role colour, so a device palette (4.5)
+recolours them together with the utilities. `--ui-<hue>-<step>` for zinc and
+the four accents keep the values the components were drawn with (Tailwind 3's,
+slightly different from the utilities' Tailwind 4 colours of the same name);
+`--ui-menu`, `--ui-panel` and `--ui-panel-deep` are the sea-blue surfaces of
+menus, help panels and subtitles; `--ui-scrollbar-track`/`-thumb` the
+scrollbar. Transparent variants use
+`color-mix(in srgb, var(--ui-…) N%, transparent)`.
+
 **Surfaces** (darkest to lightest):
 
 | Name | Value | Used for |
@@ -164,7 +174,8 @@ concentric. The waveform editor uses `rounded` (4px).
   and badge info `180ms`.
 - Toggle thumb: `0.2s cubic-bezier(0.34, 1.56, 0.64, 1)` (a small overshoot).
 - Press: `transform: translateY(1px)` on `:active`.
-- Background: the 60s `gradient-ocean` animation on `<body>`.
+- Background: the 60s `gradient-ocean` animation on `<body>`; its six colours
+  can come from the device theme (4.5).
 - Every animation stops under both `prefers-reduced-motion` and the in-app
   `.reduce-motion` class.
 
@@ -464,10 +475,10 @@ Use the Jinja macros in `templates/components/status-badge.html`:
 {% call badge_info('gpt-live', kind='beta') %}…{% endcall %}
 ```
 
-A pill button (12px, weight 600) tinted by `--badge-rgb`, which opens an info
+A pill button (12px, weight 600) tinted by `--badge`, which opens an info
 panel with a 3px left border in the same hue. Kinds: `beta` (violet),
 `deprecated` (orange), `update` (amber). To add a kind, define one
-`--badge-rgb` and nothing else.
+`--badge` and nothing else.
 
 Related indicators: `.bt-pair-status` (emerald pill), `.debug-notice-badge`
 (amber count bubble), `.settings-update-dot`.
@@ -526,6 +537,18 @@ and rotates its chevron.
   `optional` state ("Not installed (optional)"), with their description under
   the name and a `button-small` secondary emerald Install button in the state
   cell. Never a warning colour: nothing is wrong.
+- The Device software row with updates over the internet spans both columns
+  below it (`.device-software-updates`), indented with an emerald rule on the
+  left so it reads as part of that software (not a card of its own): a
+  summary line in the style of Billy's own Installed/Latest labels
+  (`text-xs`, muted labels, ink values) — "<software> license:" with the key's
+  first and last group (never the whole key), "Devices: used/allowed" when the
+  update server reports it, Latest and the check result —
+  an icon-only Check button and, when an update is available, the amber
+  `primary-action bg-amber-600` Install button; the row's state turns
+  `outdated`. The available message is amber with `new_releases`, an error
+  rose with `error_outline`. Without a key, the key field and Save key replace
+  the summary.
 - **Editable rows with column labels** (phone numbers): fields side by side
   in a `flex gap-4` row, with one header line above the list in
   `text-xs text-zinc-400` whose spans take the fields' widths. Hide the header
@@ -607,11 +630,13 @@ and one notice explains why and links to the voice provider setting.
 - Put it in `tailwind/src/input.css` under a comment header
   `/* ===== Component name ===== */`, next to related components.
 - Naming: `.block`, `.block-part`, `.block--modifier`.
-- Hue variants are driven by RGB variables, as `.status-badge` (`--badge-rgb`),
+- Hue variants are driven by colour variables, as `.status-badge` (`--badge`),
   the secondary tones (`--tone`) and the filled buttons (`--fill`) do. Don't
   copy whole rule blocks per hue.
-- Take colours, radius and spacing from section 1. Use the `--color-*` tokens
-  in CSS. A new raw hex value needs a reason.
+- Take colours, radius and spacing from section 1. Use the `--color-*` and
+  `--ui-*` tokens in CSS, also in inline styles set by JS; a written-out role
+  colour does not follow a device palette (`tests/test_theme.py` checks
+  `input.css`). A new raw hex value needs a reason.
 - Do not style by `#id` for shared looks. The Bluetooth and Wi-Fi blocks still
   do this; it keeps their styles from being reused.
 - Every component needs:
@@ -635,7 +660,9 @@ function ("Phone line", "Display"), not the part inside the device.
 Device software itself is installed from a file: the last row of the System
 components details ("Device software", the installed name and version, and a
 `button-small` secondary emerald "Install from file"), deliberately out of
-sight until the details are opened.
+sight until the details are opened. While a license key is saved for software
+that updates online, the button is hidden (its updates come from the server);
+saving the key empty brings it back.
 
 ### 4.4 Checklist for a change touching the UI
 
@@ -666,6 +693,21 @@ character (`billy_runtime/theme.py`, a device's `theme/theme.json`).
   `/theme/<path>`. It serves the device's `theme/<path>`, else the core's
   `static/<path>`. Keep the same file names and sizes (1024×1024 PNG, the
   loading GIF 360 px wide).
+- **Page background:** the theme's `background`, six `#rrggbb` colours for
+  the moving page gradient. `header_context()` passes them as
+  `page_background`; `base.html` sets `--page-bg-1` … `--page-bg-6` on
+  `<body>`, which wins over the ocean defaults that `input.css` declares in
+  its `body` rule. Pick colours dark enough for white text.
+- **Palette:** the theme's `palette` recolours the interface. Keys
+  `<hue>-<step>` (zinc, emerald, cyan, amber, rose; 50–950) set both
+  `--color-*` (utilities) and `--ui-*` (components); `menu`, `panel`,
+  `panel-deep`, `scrollbar-track` and `scrollbar-thumb` the surfaces;
+  `on-<hue>` the label colour of a filled button of that accent (for a light
+  accent that needs dark text). `theme.palette_css()` writes a style sheet
+  from the valid entries only, which `base.html` puts after `styles.css` as
+  `page_palette`. Only colours: a device cannot restyle components. The
+  roles keep their meaning (1.1); a device chooses other hues for them, not
+  other roles. Keys left out keep the fish's colours.
 - **Text to the model** (tool descriptions, instructions) speaks to the model
   as "you"/"your", so it fits any persona name.
 - Fish-only hardware text (motors, mouth, tail) stays: those panels are hidden

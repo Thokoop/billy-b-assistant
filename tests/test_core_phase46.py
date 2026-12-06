@@ -386,3 +386,84 @@ def test_mic_capture_buffer_keeps_format_and_uses_negotiated_aec_delay(
     stream.abort.assert_called_once()
     stream.close.assert_called_once()
     assert mic.stream is None
+
+
+def _turn_session(*, billy_speaking):
+    """A Realtime session as far as speech_started and the committed turn need."""
+    audio = Mock()
+    audio.is_billy_speaking.return_value = billy_speaking
+    ns = dict(
+        asyncio=asyncio,
+        contextlib=contextlib,
+        time=time,
+        logger=Mock(),
+        audio=audio,
+        AEC_BARGE_IN_SNR_DB=6.0,
+        LATE_BARGE_IN_INDEPENDENT_FRAMES=6,
+    )
+    methods = definitions(
+        'application/core/session_manager.py',
+        ['_on_input_speech_started', '_finish_client_managed_audio_turn'],
+        ns,
+        cls='BillySession',
+    )
+    s = Mock()
+    s.state = Mock(response_active=False, assistant_speaking=billy_speaking)
+    # The buffer since the last commit holds Billy's whole reply before the
+    # person spoke: mostly "over playback", as on the phone at 22:19.
+    s.state.last_commit_overlapped_playback.return_value = True
+    s.state.last_commit_continued_after_playback.return_value = False
+    s.state.last_commit_has_speech_energy.return_value = True
+    s._manual_handoff_accept_after = 0
+    s._client_managed_vad = True
+    s._server_barge_in_enabled = True
+    s._server_barge_in_in_progress = False
+    s._pending_barge_in_mood_event = False
+    s._tool_args_buffer = {}
+    for name in [
+        '_manual_handoff_discard_item_ids',
+        '_assistant_overlap_speech_item_ids',
+        '_locally_confirmed_barge_in_item_ids',
+        '_quiet_speech_item_ids',
+    ]:
+        setattr(s, name, set())
+    s.mic_manager.has_barge_in_evidence.return_value = (
+        False,
+        dict.fromkeys(
+            ['evidence', 'required', 'peak', 'threshold', 'voice_evidence']
+            + ['voice_required', 'residual_floor'],
+            0,
+        ),
+    )
+    s.mic_manager.candidate_independent_frames.return_value = 0
+    s._ws_send_json = AsyncMock()
+    s._create_user_response_payload.return_value = {'type': 'response.create'}
+    return methods, s
+
+
+@pytest.mark.parametrize('speech_started', ['after_billy', 'never'])
+def test_an_answer_after_billy_finished_is_not_taken_for_his_echo(speech_started):
+    """A quick answer to a long reply was deleted as echo: the line hung."""
+    methods, s = _turn_session(billy_speaking=False)
+    if speech_started == 'after_billy':
+        methods._on_input_speech_started(s, {'item_id': 'answer'})
+    item = {
+        'id': 'answer',
+        'role': 'user',
+        'content': [{'type': 'input_audio'}],
+    }
+    asyncio.run(methods._finish_client_managed_audio_turn(s, {'item': item}, True))
+    sent = [call.args[0]['type'] for call in s._ws_send_json.call_args_list]
+    if speech_started == 'after_billy':
+        assert sent == ['response.create']
+    else:
+        # Opened silently while Billy talked: still his own voice.
+        assert sent == ['conversation.item.delete']
+    assert s._quiet_speech_item_ids == set()
+
+
+def test_speech_that_starts_over_billy_is_not_a_quiet_answer():
+    methods, s = _turn_session(billy_speaking=True)
+    methods._on_input_speech_started(s, {'item_id': 'echo'})
+    assert s._assistant_overlap_speech_item_ids == {'echo'}
+    assert s._quiet_speech_item_ids == set()

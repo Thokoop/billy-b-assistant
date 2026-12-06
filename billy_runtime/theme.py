@@ -6,7 +6,23 @@ defaults below. Plain JSON on purpose: the setup hotspot and the recovery page
 read it too, and they must work when the device's Python code does not.
 
     {"product_name": "…", "name": "…", "hotspot_ssid": "…", "character": "…",
-     "persona_icon": "<Material icon name>"}
+     "persona_icon": "<Material icon name>",
+     "background": ["#rrggbb", … six colours],
+     "palette": {"emerald-500": "#rrggbb", "menu": "#rrggbb", …}}
+
+``background``: the six colours of the web interface's moving page gradient
+(background()); left out, the fish's ocean blues of the stylesheet. Older
+Billy versions ignore it.
+
+``palette``: colours of the web interface (palette_css()). Keys:
+``<hue>-<step>`` for the role hues (zinc, emerald, cyan, amber, rose; steps
+50–950) recolour both the Tailwind utilities and the component rules;
+``menu``, ``panel``, ``panel-deep``, ``scrollbar-track`` and
+``scrollbar-thumb`` the surfaces in the page's hue; ``on-<hue>`` the label of
+a filled button of that hue (emerald, cyan, amber, rose; white otherwise).
+Only colours, so a device cannot restyle components. Keys left out, unknown or
+with another value than "#rrggbb" keep the fish's colour. Older Billy versions
+ignore it.
 
 Persona presets: ``theme/personas/<id>/persona.ini`` replace the fish's
 ``persona_presets/`` (persona_presets()).
@@ -43,6 +59,12 @@ DEFAULTS = {
 _SSID = re.compile(r"[A-Za-z0-9 _.\-]{1,32}")
 _LIMITS = {"product_name": 60, "name": 30, "character": 120, "persona_icon": 40}
 _ICON = re.compile(r"[a-z0-9_]{1,40}")
+_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+BACKGROUND_STOPS = 6
+PALETTE_HUES = ("zinc", "emerald", "cyan", "amber", "rose")
+PALETTE_STEPS = (50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950)
+PALETTE_SURFACES = ("menu", "panel", "panel-deep", "scrollbar-track", "scrollbar-thumb")
+FILLED_HUES = ("emerald", "cyan", "amber", "rose")
 
 
 def _device_name(root) -> str:
@@ -87,18 +109,76 @@ def _valid(key: str, value) -> bool:
 def load(root=None) -> dict:
     """The defaults with the device's valid overrides; never raises."""
     theme = dict(DEFAULTS)
+    data = _read(root)
+    for key in DEFAULTS:
+        if _valid(key, data.get(key)):
+            theme[key] = data[key].strip()
+    return theme
+
+
+def background(root=None) -> list[str] | None:
+    """The device's page gradient: six "#rrggbb" colours, or None for the
+    stylesheet's own (the fish's). Anything else is ignored as a whole."""
+    value = _read(root).get("background")
+    if (
+        isinstance(value, list)
+        and len(value) == BACKGROUND_STOPS
+        and all(isinstance(c, str) and _COLOUR.fullmatch(c) for c in value)
+    ):
+        return [c.lower() for c in value]
+    return None
+
+
+def palette(root=None) -> dict[str, str]:
+    """The device's valid palette entries (key → lowercase "#rrggbb")."""
+    value = _read(root).get("palette")
+    if not isinstance(value, dict):
+        return {}
+    keys = {f"{hue}-{step}" for hue in PALETTE_HUES for step in PALETTE_STEPS}
+    keys.update(PALETTE_SURFACES)
+    keys.update(f"on-{hue}" for hue in FILLED_HUES)
+    return {
+        key: colour.lower()
+        for key, colour in value.items()
+        if key in keys and isinstance(colour, str) and _COLOUR.fullmatch(colour)
+    }
+
+
+def palette_css(root=None) -> str | None:
+    """The style sheet for the device's palette, or None for the fish's.
+
+    Written only from validated keys and colours: custom properties on
+    :root (after Billy's stylesheet, so they win) and the label colour of
+    filled buttons."""
+    entries = palette(root)
+    if not entries:
+        return None
+    properties, rules = [], []
+    for key, colour in entries.items():
+        if key.startswith("on-"):
+            rules.append(
+                f":is(button, a, label).bg-{key[3:]}-600 {{ color: {colour} !important; }}"
+            )
+        elif key in PALETTE_SURFACES:
+            properties.append(f"--ui-{key}: {colour};")
+        else:
+            properties.append(f"--color-{key}: {colour}; --ui-{key}: {colour};")
+    css = []
+    if properties:
+        css.append(":root { " + " ".join(properties) + " }")
+    return "\n".join(css + rules)
+
+
+def _read(root=None) -> dict:
+    """The device's theme.json, or {} (fish, missing or damaged)."""
     folder = theme_dir(root)
     if folder is None:
-        return theme
+        return {}
     try:
         data = json.loads((folder / "theme.json").read_text(encoding="utf-8"))
     except (OSError, UnicodeError, ValueError):
-        return theme
-    if isinstance(data, dict):
-        for key in DEFAULTS:
-            if _valid(key, data.get(key)):
-                theme[key] = data[key].strip()
-    return theme
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def asset(relative: str, root=None) -> Path | None:
@@ -135,6 +215,19 @@ def display_name(current: dict | None = None, hostname: str | None = None) -> st
     if not hostname or hostname in {"localhost", "raspberrypi"}:
         return (current or load())["name"]
     return hostname[:1].upper() + hostname[1:]
+
+
+def named(message: str, root=INSTALL_ROOT) -> str:
+    """A status message with this device's name instead of "Billy".
+
+    Applied where messages are shown, not where they are written: updates run
+    the installation root's updater, which keeps an older release's texts.
+    Names such as Billy_Bassistant and Billy-B-assistant stay as they are.
+    """
+    if not isinstance(message, str) or "Billy" not in message:
+        return message
+    name = display_name(load(root))
+    return re.sub(r"(?<![\w/.-])Billy(?![\w/-])", lambda _: name, message)
 
 
 def main(argv=None) -> int:

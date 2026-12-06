@@ -4,7 +4,21 @@
 
 LOG_TAG="BillyWiFiCheck"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The installation: normally the folder above this script. The service and the
+# setup button run the selected release's copy of this script (see
+# billy_runtime/wifi_service.py) and name the installation with
+# --project-root=DIR, so .env, the onboarding flag and the theme stay there.
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+for arg in "$@"; do
+  case "$arg" in
+    --project-root=*)
+      requested_root="${arg#--project-root=}"
+      if [ -d "$requested_root" ]; then
+        PROJECT_ROOT="$(cd "$requested_root" && pwd)"
+      fi
+      ;;
+  esac
+done
 ENV_FILE="$PROJECT_ROOT/.env"
 ONBOARDING_FLAG="$PROJECT_ROOT/setup/.wifi_onboarding_active"
 LEGACY_CAPTIVE_PORTAL_DNSMASQ_CONF="/etc/dnsmasq.d/billy-captive-portal.conf"

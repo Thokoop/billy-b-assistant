@@ -7,6 +7,7 @@ import threading
 import time
 from concurrent.futures import CancelledError
 
+from billy_runtime.paths import CODE_ROOT
 from billy_runtime.worker import progress as runtime_progress
 
 from . import audio, config, session_events
@@ -372,6 +373,19 @@ def _opening_session_options(opening: dict | None) -> dict:
             else "auto"
         ),
     }
+
+
+def _pickup_options(opening_options: dict, greets) -> dict:
+    """Extra session options when a device was picked up for an opening.
+
+    A device that greets on pickup (a phone's handset) rang for a prompt that
+    the voice still has to work out: Billy greets the person first instead of
+    leaving the line silent. A literal opening is already spoken at once.
+    ``greets`` is only asked for prompt openings.
+    """
+    if opening_options.get("kickoff_kind") == "prompt" and greets():
+        return {"greet_on_pickup": True}
+    return {}
 
 
 def request_session_stop(source: str) -> bool:
@@ -814,10 +828,27 @@ def trigger_session_start(
                 my_thread = threading.current_thread()
                 try:
                     session_options = dict(opening_options)
+                    if opening_options:
+                        from .devices import device_greets
+
+                        session_options.update(
+                            _pickup_options(
+                                opening_options, lambda: device_greets(source)
+                            )
+                        )
                     if source == "wake-word" and not plays_wake_up_clip():
                         from .wakeword import wake_word_phrase
 
                         session_options["wake_word_phrase"] = wake_word_phrase()
+                    elif (
+                        not opening_options
+                        and not plays_wake_up_clip()
+                        and config.HA_SATELLITE_GREETING
+                    ):
+                        from .devices import device_greets
+
+                        if device_greets(source):
+                            session_options["greeting"] = config.HA_SATELLITE_GREETING
                     session_instance = new_session(
                         interrupt_event=interrupt_event, **session_options
                     )
@@ -936,8 +967,11 @@ def _force_wifi_setup():
                 "sudo",
                 "-n",
                 "bash",
-                str(PROJECT_ROOT / "setup" / "wifi_check.sh"),
+                # This release's script, for the installation: one made
+                # before 2.9 keeps an old copy (billy_runtime/wifi_service.py).
+                str(CODE_ROOT / "setup" / "wifi_check.sh"),
                 "--force-offline",
+                f"--project-root={PROJECT_ROOT}",
             ],
             cwd=PROJECT_ROOT,
             check=True,

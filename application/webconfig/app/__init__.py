@@ -12,6 +12,58 @@ except ModuleNotFoundError:
     SOCK_AVAILABLE = False
 
 
+DEVICE_UPDATE_FIRST_DELAY_SECONDS = 120
+DEVICE_UPDATE_INTERVAL_SECONDS = 15 * 60
+
+
+def _repair_system_files():
+    """Heal system files of installations made by an older release.
+
+    Runs the selected release's code at every web start; the software updater
+    cannot do this, since it runs the installation root's older copy.
+    """
+    from core.logger import logger
+
+    from billy_runtime import wifi_service
+    from billy_runtime.paths import INSTALL_ROOT
+    from billy_runtime.system_packages import run
+
+    from .routes.system import repair_hosts_file
+
+    repair_hosts_file()
+    try:
+        if wifi_service.install(INSTALL_ROOT, run):
+            logger.info("Wi-Fi check now runs the selected release.")
+    except Exception as exc:  # the installation's own script keeps working
+        logger.warning(f"Wi-Fi check launcher not installed: {exc}")
+
+
+def _device_software_updates():
+    """Check for device software updates once a day; the owner installs them.
+
+    Does nothing (and contacts nobody) unless the installed device software
+    names an update address and a license key is entered; see
+    billy_runtime/device_updates.py.
+    """
+    from core.logger import logger
+
+    from billy_runtime import device_updates
+
+    from .state import PROJECT_ROOT, get_current_version
+
+    time.sleep(DEVICE_UPDATE_FIRST_DELAY_SECONDS)
+    while True:
+        try:
+            update = device_updates.run_scheduled(PROJECT_ROOT, get_current_version())
+            if update:
+                logger.info(
+                    f"Device software update available: {update['version']}", "🔌"
+                )
+        except Exception as exc:  # the loop must survive anything
+            logger.warning(f"Device software update check failed: {exc}")
+        time.sleep(DEVICE_UPDATE_INTERVAL_SECONDS)
+
+
 def header_context():
     # The device name comes from the OS, also when the UI is opened by IP.
     from billy_runtime import theme
@@ -25,6 +77,10 @@ def header_context():
         'device_name': theme.display_name(current, hostname),
         'product_name': current['product_name'],
         'persona_icon': current['persona_icon'],
+        # The page gradient's colours, or None for the stylesheet's (theme.py).
+        'page_background': theme.background(),
+        # The device's colours as a style sheet, or None (theme.py).
+        'page_palette': theme.palette_css(),
     }
 
 
@@ -120,11 +176,15 @@ def create_app() -> Flask:
         name="webconfig-mic-gain",
         daemon=True,
     ).start()
-    from .routes.system import repair_hosts_file
+    threading.Thread(
+        target=_repair_system_files,
+        name="webconfig-system-repair",
+        daemon=True,
+    ).start()
 
     threading.Thread(
-        target=repair_hosts_file,
-        name="webconfig-hosts-repair",
+        target=_device_software_updates,
+        name="webconfig-device-updates",
         daemon=True,
     ).start()
 

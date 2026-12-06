@@ -71,6 +71,7 @@ ENUMS = {
     'WAKE_WORD_BACKEND': {'porcupine', 'openwakeword'},
     'CAMERA_HARDWARE': {'none', 'rpi_camera', 'usb_webcam'},
     'WEB_SEARCH_CONTEXT_SIZE': {'low', 'medium', 'high'},
+    'WEB_SEARCH_REASONING_EFFORT': {'', 'minimal', 'low', 'medium', 'high'},
 }
 
 ENVIRONMENT_KEYS = (

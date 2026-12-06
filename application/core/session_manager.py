@@ -223,6 +223,7 @@ class BillySession:
         kickoff_kind: str = "literal",
         kickoff_to_interactive: bool = False,
         autofollowup: str = "auto",
+        greet_on_pickup: bool = False,
     ):
         self.realtime_ai_provider = (
             conversation_provider
@@ -247,6 +248,10 @@ class BillySession:
         self.kickoff_kind = kickoff_kind
         self.kickoff_to_interactive = kickoff_to_interactive
         self.kickoff_first_turn_done = False
+        # A device rang for this opening and was just picked up: Billy greets
+        # at once instead of leaving the line silent while the opening is
+        # prepared (GPT-Live; other providers ignore it).
+        self.greet_on_pickup = greet_on_pickup
 
         # Follow-up
         self.autofollowup = autofollowup
@@ -279,6 +284,9 @@ class BillySession:
         self._last_mood_instruction_pushed_at = 0.0
         self._active_server_speech_item_id: str | None = None
         self._assistant_overlap_speech_item_ids: set[str] = set()
+        # Provider turns whose speech_started arrived while Billy was quiet:
+        # the person answered after he finished, whatever the buffer held.
+        self._quiet_speech_item_ids: set[str] = set()
         self._locally_confirmed_barge_in_item_ids: set[str] = set()
         self._manual_handoff_discard_item_ids: set[str] = set()
         self._manual_handoff_accept_after = 0.0
@@ -615,6 +623,8 @@ class BillySession:
             self._assistant_overlap_speech_item_ids.add(
                 self._active_server_speech_item_id
             )
+        elif self._active_server_speech_item_id:
+            self._quiet_speech_item_ids.add(self._active_server_speech_item_id)
         if self._client_managed_vad and assistant_was_active:
             self.mic_manager.start_barge_in_candidate()
         self.state.on_input_speech_started()
@@ -1505,6 +1515,7 @@ class BillySession:
         self._confirmed_barge_ins = 0
         self._active_server_speech_item_id = None
         self._assistant_overlap_speech_item_ids.clear()
+        self._quiet_speech_item_ids.clear()
         self._locally_confirmed_barge_in_item_ids.clear()
         self._manual_handoff_discard_item_ids.clear()
         self._manual_handoff_accept_after = 0.0
@@ -2012,9 +2023,15 @@ class BillySession:
         locally_confirmed = bool(
             item_id and item_id in self._locally_confirmed_barge_in_item_ids
         )
+        # Speech that started after Billy finished is an ordinary answer. The
+        # chunk counts below cover the whole buffer since the last commit,
+        # including his reply before the person spoke, so a quick answer to a
+        # long reply would otherwise look like audio captured over him.
+        started_while_quiet = bool(item_id and item_id in self._quiet_speech_item_ids)
         if (
             not overlapped_assistant
             and not locally_confirmed
+            and not started_while_quiet
             and self.state.last_commit_overlapped_playback()
         ):
             # No speech_started was seen for this item - the provider opened it
@@ -2033,6 +2050,7 @@ class BillySession:
         if item_id:
             self._assistant_overlap_speech_item_ids.discard(item_id)
             self._locally_confirmed_barge_in_item_ids.discard(item_id)
+            self._quiet_speech_item_ids.discard(item_id)
 
         rejected_manual_handoff_echo = bool(
             item_id and item_id in self._manual_handoff_discard_item_ids
