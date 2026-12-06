@@ -7,11 +7,22 @@ read it too, and they must work when the device's Python code does not.
 
     {"product_name": "…", "name": "…", "hotspot_ssid": "…", "character": "…",
      "persona_icon": "<Material icon name>",
-     "background": ["#rrggbb", … six colours]}
+     "background": ["#rrggbb", … six colours],
+     "palette": {"emerald-500": "#rrggbb", "menu": "#rrggbb", …}}
 
 ``background``: the six colours of the web interface's moving page gradient
 (background()); left out, the fish's ocean blues of the stylesheet. Older
 Billy versions ignore it.
+
+``palette``: colours of the web interface (palette_css()). Keys:
+``<hue>-<step>`` for the role hues (zinc, emerald, cyan, amber, rose; steps
+50–950) recolour both the Tailwind utilities and the component rules;
+``menu``, ``panel``, ``panel-deep``, ``scrollbar-track`` and
+``scrollbar-thumb`` the surfaces in the page's hue; ``on-<hue>`` the label of
+a filled button of that hue (emerald, cyan, amber, rose; white otherwise).
+Only colours, so a device cannot restyle components. Keys left out, unknown or
+with another value than "#rrggbb" keep the fish's colour. Older Billy versions
+ignore it.
 
 Persona presets: ``theme/personas/<id>/persona.ini`` replace the fish's
 ``persona_presets/`` (persona_presets()).
@@ -50,6 +61,10 @@ _LIMITS = {"product_name": 60, "name": 30, "character": 120, "persona_icon": 40}
 _ICON = re.compile(r"[a-z0-9_]{1,40}")
 _COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 BACKGROUND_STOPS = 6
+PALETTE_HUES = ("zinc", "emerald", "cyan", "amber", "rose")
+PALETTE_STEPS = (50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950)
+PALETTE_SURFACES = ("menu", "panel", "panel-deep", "scrollbar-track", "scrollbar-thumb")
+FILLED_HUES = ("emerald", "cyan", "amber", "rose")
 
 
 def _device_name(root) -> str:
@@ -112,6 +127,46 @@ def background(root=None) -> list[str] | None:
     ):
         return [c.lower() for c in value]
     return None
+
+
+def palette(root=None) -> dict[str, str]:
+    """The device's valid palette entries (key → lowercase "#rrggbb")."""
+    value = _read(root).get("palette")
+    if not isinstance(value, dict):
+        return {}
+    keys = {f"{hue}-{step}" for hue in PALETTE_HUES for step in PALETTE_STEPS}
+    keys.update(PALETTE_SURFACES)
+    keys.update(f"on-{hue}" for hue in FILLED_HUES)
+    return {
+        key: colour.lower()
+        for key, colour in value.items()
+        if key in keys and isinstance(colour, str) and _COLOUR.fullmatch(colour)
+    }
+
+
+def palette_css(root=None) -> str | None:
+    """The style sheet for the device's palette, or None for the fish's.
+
+    Written only from validated keys and colours: custom properties on
+    :root (after Billy's stylesheet, so they win) and the label colour of
+    filled buttons."""
+    entries = palette(root)
+    if not entries:
+        return None
+    properties, rules = [], []
+    for key, colour in entries.items():
+        if key.startswith("on-"):
+            rules.append(
+                f":is(button, a, label).bg-{key[3:]}-600 {{ color: {colour} !important; }}"
+            )
+        elif key in PALETTE_SURFACES:
+            properties.append(f"--ui-{key}: {colour};")
+        else:
+            properties.append(f"--color-{key}: {colour}; --ui-{key}: {colour};")
+    css = []
+    if properties:
+        css.append(":root { " + " ".join(properties) + " }")
+    return "\n".join(css + rules)
 
 
 def _read(root=None) -> dict:

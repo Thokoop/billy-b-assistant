@@ -79,6 +79,8 @@ def header_context():
         'persona_icon': current['persona_icon'],
         # The page gradient's colours, or None for the stylesheet's (theme.py).
         'page_background': theme.background(),
+        # The device's colours as a style sheet, or None (theme.py).
+        'page_palette': theme.palette_css(),
     }
 
 

@@ -65,6 +65,16 @@ yellow/green (waveform lanes).
 | `--color-ink-muted` | zinc-400 | Muted text inside component CSS; the same grey as `text-zinc-400` |
 | `--color-focus` | cyan-300 | Focus outline |
 
+**Component colours** (`--ui-*`, `@layer base` in `input.css`): component
+rules read these, never a written-out role colour, so a device palette (4.5)
+recolours them together with the utilities. `--ui-<hue>-<step>` for zinc and
+the four accents keep the values the components were drawn with (Tailwind 3's,
+slightly different from the utilities' Tailwind 4 colours of the same name);
+`--ui-menu`, `--ui-panel` and `--ui-panel-deep` are the sea-blue surfaces of
+menus, help panels and subtitles; `--ui-scrollbar-track`/`-thumb` the
+scrollbar. Transparent variants use
+`color-mix(in srgb, var(--ui-…) N%, transparent)`.
+
 **Surfaces** (darkest to lightest):
 
 | Name | Value | Used for |
@@ -465,10 +475,10 @@ Use the Jinja macros in `templates/components/status-badge.html`:
 {% call badge_info('gpt-live', kind='beta') %}…{% endcall %}
 ```
 
-A pill button (12px, weight 600) tinted by `--badge-rgb`, which opens an info
+A pill button (12px, weight 600) tinted by `--badge`, which opens an info
 panel with a 3px left border in the same hue. Kinds: `beta` (violet),
 `deprecated` (orange), `update` (amber). To add a kind, define one
-`--badge-rgb` and nothing else.
+`--badge` and nothing else.
 
 Related indicators: `.bt-pair-status` (emerald pill), `.debug-notice-badge`
 (amber count bubble), `.settings-update-dot`.
@@ -620,11 +630,13 @@ and one notice explains why and links to the voice provider setting.
 - Put it in `tailwind/src/input.css` under a comment header
   `/* ===== Component name ===== */`, next to related components.
 - Naming: `.block`, `.block-part`, `.block--modifier`.
-- Hue variants are driven by RGB variables, as `.status-badge` (`--badge-rgb`),
+- Hue variants are driven by colour variables, as `.status-badge` (`--badge`),
   the secondary tones (`--tone`) and the filled buttons (`--fill`) do. Don't
   copy whole rule blocks per hue.
-- Take colours, radius and spacing from section 1. Use the `--color-*` tokens
-  in CSS. A new raw hex value needs a reason.
+- Take colours, radius and spacing from section 1. Use the `--color-*` and
+  `--ui-*` tokens in CSS, also in inline styles set by JS; a written-out role
+  colour does not follow a device palette (`tests/test_theme.py` checks
+  `input.css`). A new raw hex value needs a reason.
 - Do not style by `#id` for shared looks. The Bluetooth and Wi-Fi blocks still
   do this; it keeps their styles from being reused.
 - Every component needs:
@@ -685,9 +697,17 @@ character (`billy_runtime/theme.py`, a device's `theme/theme.json`).
   the moving page gradient. `header_context()` passes them as
   `page_background`; `base.html` sets `--page-bg-1` … `--page-bg-6` on
   `<body>`, which wins over the ocean defaults that `input.css` declares in
-  its `body` rule. Only the background changes: zinc surfaces and the accent
-  roles (1.1) stay, so pick colours dark enough for white text and the
-  cyan/emerald accents.
+  its `body` rule. Pick colours dark enough for white text.
+- **Palette:** the theme's `palette` recolours the interface. Keys
+  `<hue>-<step>` (zinc, emerald, cyan, amber, rose; 50–950) set both
+  `--color-*` (utilities) and `--ui-*` (components); `menu`, `panel`,
+  `panel-deep`, `scrollbar-track` and `scrollbar-thumb` the surfaces;
+  `on-<hue>` the label colour of a filled button of that accent (for a light
+  accent that needs dark text). `theme.palette_css()` writes a style sheet
+  from the valid entries only, which `base.html` puts after `styles.css` as
+  `page_palette`. Only colours: a device cannot restyle components. The
+  roles keep their meaning (1.1); a device chooses other hues for them, not
+  other roles. Keys left out keep the fish's colours.
 - **Text to the model** (tool descriptions, instructions) speaks to the model
   as "you"/"your", so it fits any persona name.
 - Fish-only hardware text (motors, mouth, tail) stays: those panels are hidden

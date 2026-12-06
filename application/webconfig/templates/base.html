@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <title>{% block title %}{{ product_name|default('Billy Bassistant') }}{% endblock %}</title>
     <link href="../static/css/styles.css" rel="stylesheet">
+    {% if page_palette %}<style>{{ page_palette }}</style>{% endif %}
     <link rel="icon" href="/theme/favicon.ico" type="image/x-icon">
     {% block extra_head %}{% endblock %}
 </head>
