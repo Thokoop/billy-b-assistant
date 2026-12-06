@@ -450,14 +450,17 @@ input[type="range"]::-webkit-slider-runnable-track {
 
 body {
     min-height: 100vh;
+    /* The fish's ocean. A device theme sets its own six colours on <body>
+       (theme.json "background", base.html), which wins over these. */
+    --page-bg-1: #0e7490;  /* cyan-800: deep teal blue */
+    --page-bg-2: #0369a1;  /* sky-800: dark blue */
+    --page-bg-3: #164e63;  /* cyan-900: almost navy */
+    --page-bg-4: #0ea5e9;  /* sky-500: lighter blue pop */
+    --page-bg-5: #155e75;  /* cyan-700: blue-teal */
+    --page-bg-6: #1e293b;  /* slate-800: deep slate for depth */
     background: linear-gradient(-30deg,
-    #0e7490,  /* cyan-800: deep teal blue */
-    #0369a1,  /* sky-800: dark blue */
-    #164e63,  /* cyan-900: almost navy */
-    #0ea5e9,  /* sky-500: lighter blue pop */
-    #155e75,  /* cyan-700: blue-teal */
-    #1e293b   /* slate-800: deep slate for depth */
-    );
+    var(--page-bg-1), var(--page-bg-2), var(--page-bg-3),
+    var(--page-bg-4), var(--page-bg-5), var(--page-bg-6));
     background-size: 800% 800%;
     animation: gradient-ocean 60s ease-in-out infinite;
 }
@@ -489,7 +492,7 @@ button {
 }
 
 [data-tooltip] {
-    @apply hidden absolute font-normal top-0 right-0 max-w-[350px] z-10 p-2 text-xs bg-cyan-400/70 backdrop-blur-[5px] rounded shadow-lg text-zinc-800;
+    @apply hidden absolute font-normal top-0 right-0 max-w-87.5 z-10 p-2 text-xs bg-cyan-400/70 backdrop-blur-[5px] rounded shadow-lg text-zinc-800;
 }
 [data-tooltip][data-visible="true"] {
     @apply block;
@@ -512,7 +515,7 @@ button {
 }
 
 .log-level-tooltip-inline[data-tooltip][data-visible="true"] {
-    @apply !flex;
+    @apply flex!;
 }
 
 /* All reveal actions share intrinsic width and the standard side padding. */

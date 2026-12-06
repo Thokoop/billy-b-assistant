@@ -164,7 +164,8 @@ concentric. The waveform editor uses `rounded` (4px).
   and badge info `180ms`.
 - Toggle thumb: `0.2s cubic-bezier(0.34, 1.56, 0.64, 1)` (a small overshoot).
 - Press: `transform: translateY(1px)` on `:active`.
-- Background: the 60s `gradient-ocean` animation on `<body>`.
+- Background: the 60s `gradient-ocean` animation on `<body>`; its six colours
+  can come from the device theme (4.5).
 - Every animation stops under both `prefers-reduced-motion` and the in-app
   `.reduce-motion` class.
 
@@ -680,6 +681,13 @@ character (`billy_runtime/theme.py`, a device's `theme/theme.json`).
   `/theme/<path>`. It serves the device's `theme/<path>`, else the core's
   `static/<path>`. Keep the same file names and sizes (1024×1024 PNG, the
   loading GIF 360 px wide).
+- **Page background:** the theme's `background`, six `#rrggbb` colours for
+  the moving page gradient. `header_context()` passes them as
+  `page_background`; `base.html` sets `--page-bg-1` … `--page-bg-6` on
+  `<body>`, which wins over the ocean defaults that `input.css` declares in
+  its `body` rule. Only the background changes: zinc surfaces and the accent
+  roles (1.1) stay, so pick colours dark enough for white text and the
+  cyan/emerald accents.
 - **Text to the model** (tool descriptions, instructions) speaks to the model
   as "you"/"your", so it fits any persona name.
 - Fish-only hardware text (motors, mouth, tail) stays: those panels are hidden

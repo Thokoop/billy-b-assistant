@@ -77,6 +77,39 @@ def test_invalid_values_fall_back_to_billy(tmp_path, theme_json):
     assert theme.load(tmp_path) == theme.DEFAULTS
 
 
+BORDEAUX = ["#4C0519", "#7f1d1d", "#3b0a14", "#9f1239", "#5b0e1f", "#1c1917"]
+
+
+def test_background_colours_of_the_device(tmp_path):
+    assert theme.background(tmp_path) is None  # the fish: the stylesheet's
+    install(tmp_path, theme_json={"product_name": "Demo", "background": BORDEAUX})
+    assert theme.background(tmp_path) == [c.lower() for c in BORDEAUX]
+    assert "background" not in theme.load(tmp_path)  # not a text value
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        BORDEAUX[:5],
+        BORDEAUX + ["#000000"],
+        BORDEAUX[:5] + ["red"],
+        BORDEAUX[:5] + ["#12345"],
+        BORDEAUX[:5] + ["#123456; color: red"],
+        BORDEAUX[:5] + [42],
+        "#4c0519",
+        {"one": "#4c0519"},
+    ],
+)
+def test_invalid_background_is_ignored_as_a_whole(tmp_path, value):
+    install(tmp_path, theme_json={"background": value})
+    assert theme.background(tmp_path) is None
+
+
+def test_background_of_a_damaged_theme_is_the_fishs(tmp_path):
+    install(tmp_path, theme_json="{not json")
+    assert theme.background(tmp_path) is None
+
+
 def test_images_come_from_the_theme_folder_only(tmp_path):
     install(tmp_path, theme_json={}, files=[("images/status-active.png", b"png")])
     (tmp_path / "private" / "secret.txt").write_text("no")

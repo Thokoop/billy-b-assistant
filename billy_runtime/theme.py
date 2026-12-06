@@ -6,7 +6,12 @@ defaults below. Plain JSON on purpose: the setup hotspot and the recovery page
 read it too, and they must work when the device's Python code does not.
 
     {"product_name": "…", "name": "…", "hotspot_ssid": "…", "character": "…",
-     "persona_icon": "<Material icon name>"}
+     "persona_icon": "<Material icon name>",
+     "background": ["#rrggbb", … six colours]}
+
+``background``: the six colours of the web interface's moving page gradient
+(background()); left out, the fish's ocean blues of the stylesheet. Older
+Billy versions ignore it.
 
 Persona presets: ``theme/personas/<id>/persona.ini`` replace the fish's
 ``persona_presets/`` (persona_presets()).
@@ -43,6 +48,8 @@ DEFAULTS = {
 _SSID = re.compile(r"[A-Za-z0-9 _.\-]{1,32}")
 _LIMITS = {"product_name": 60, "name": 30, "character": 120, "persona_icon": 40}
 _ICON = re.compile(r"[a-z0-9_]{1,40}")
+_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+BACKGROUND_STOPS = 6
 
 
 def _device_name(root) -> str:
@@ -87,18 +94,36 @@ def _valid(key: str, value) -> bool:
 def load(root=None) -> dict:
     """The defaults with the device's valid overrides; never raises."""
     theme = dict(DEFAULTS)
+    data = _read(root)
+    for key in DEFAULTS:
+        if _valid(key, data.get(key)):
+            theme[key] = data[key].strip()
+    return theme
+
+
+def background(root=None) -> list[str] | None:
+    """The device's page gradient: six "#rrggbb" colours, or None for the
+    stylesheet's own (the fish's). Anything else is ignored as a whole."""
+    value = _read(root).get("background")
+    if (
+        isinstance(value, list)
+        and len(value) == BACKGROUND_STOPS
+        and all(isinstance(c, str) and _COLOUR.fullmatch(c) for c in value)
+    ):
+        return [c.lower() for c in value]
+    return None
+
+
+def _read(root=None) -> dict:
+    """The device's theme.json, or {} (fish, missing or damaged)."""
     folder = theme_dir(root)
     if folder is None:
-        return theme
+        return {}
     try:
         data = json.loads((folder / "theme.json").read_text(encoding="utf-8"))
     except (OSError, UnicodeError, ValueError):
-        return theme
-    if isinstance(data, dict):
-        for key in DEFAULTS:
-            if _valid(key, data.get(key)):
-                theme[key] = data[key].strip()
-    return theme
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def asset(relative: str, root=None) -> Path | None:

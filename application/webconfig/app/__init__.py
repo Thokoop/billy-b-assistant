@@ -77,6 +77,8 @@ def header_context():
         'device_name': theme.display_name(current, hostname),
         'product_name': current['product_name'],
         'persona_icon': current['persona_icon'],
+        # The page gradient's colours, or None for the stylesheet's (theme.py).
+        'page_background': theme.background(),
     }
 
 

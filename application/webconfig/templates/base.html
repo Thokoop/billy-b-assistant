@@ -8,7 +8,7 @@
     <link rel="icon" href="/theme/favicon.ico" type="image/x-icon">
     {% block extra_head %}{% endblock %}
 </head>
-<body class="text-white font-sans" data-device-name="{{ device_name|default('Billy') }}" data-persona-icon="{{ persona_icon|default('set_meal') }}">
+<body class="text-white font-sans" data-device-name="{{ device_name|default('Billy') }}" data-persona-icon="{{ persona_icon|default('set_meal') }}"{% if page_background %} style="{% for colour in page_background %}--page-bg-{{ loop.index }}: {{ colour }};{% endfor %}"{% endif %}>
     {% set notice = recovery_notice|default({}) %}
     {% block header %}{% endblock %}
     {% block main_content %}{% endblock %}
