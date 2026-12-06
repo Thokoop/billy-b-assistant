@@ -770,12 +770,13 @@ def test_runtime_failure_does_not_point_to_configuration_editor(store):
     assert 'Worker exited' in notice['message']
 
 
-def test_pending_startup_has_no_configuration_repair_action(store):
+def test_pending_startup_has_no_configuration_repair_action(store, monkeypatch):
+    monkeypatch.setattr('billy_runtime.theme.display_name', lambda *_: 'Telephone')
     store.state(mode='probation', reason='Old configuration error')
     assert store.notice() == {
         'active': True,
         'kind': 'startup',
-        'message': 'Checking Billy and the web interface after startup.',
+        'message': 'Checking Telephone and the web interface after startup.',
     }
 
 

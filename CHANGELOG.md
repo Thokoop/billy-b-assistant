@@ -18,6 +18,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- **Device Name During Updates**: Progress messages while updating or repairing software, and the recovery page, said "Billy" on a device with another name. They now use the device's own name.
+- **Shifting Page**: The web interface moved sideways when switching between a short and a long page, such as Settings → Software and Device. The scrollbar's space is now always reserved, and choosing a settings category always starts at the top of the page instead of slightly below it.
 - **Answers Lost After a Long Reply**: With OpenAI Realtime, an answer that started right after one of Billy's longer replies could be taken for his own echo and thrown away, leaving the conversation silent until you spoke again or hung up. Speech that starts after Billy has finished now always counts as your turn.
 - **Asking for the News**: Asking for "the news" without a topic found no headlines with the default Google News source, so Billy fell back to a much slower web search. It now reads Google News' top stories. A topic none of your sources covers (such as general news with only the release feed left) is reported as such, so Billy searches the web straight away instead of reading out an unrelated feed; the same goes for weather and sports.
 - **Wi-Fi Setup on Older Installations**: A Billy first installed before 2.9.0 kept running that version's Wi-Fi check after updating, so its setup hotspot kept the old name instead of the device's own. The check now runs from the installed release (falling back to the old script when that release cannot), as does the setup button.

@@ -205,16 +205,19 @@ def version_label(record, root):
 def status(root=INSTALL_ROOT):
     current = state(root)
     work = job(root)
-    from . import system_packages
+    from . import system_packages, theme
 
     selected = selection(root)[0]
+    packages = system_packages.status(root)
+    if 'message' in packages:
+        packages = {**packages, 'message': theme.named(packages['message'], root)}
     return {
         'current': version_label(selected, root),
         'previous': version_label(current.get('previous'), root),
         'rollback_available': bool(current.get('previous')),
-        'packages': system_packages.status(root),
+        'packages': packages,
         'job': {
-            key: work[key]
+            key: theme.named(work[key], root) if key == 'message' else work[key]
             for key in ('id', 'action', 'state', 'message')
             if key in work
         },

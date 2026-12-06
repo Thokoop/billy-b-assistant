@@ -495,6 +495,10 @@ input[type="range"]::-webkit-slider-runnable-track {
     overflow-y: auto !important;
 }
 
+/* Keep the scrollbar's space on short pages too, so the centred page does not
+   shift between a short and a long one (Settings > Software and Device). */
+html { scrollbar-gutter: stable; }
+
 body {
     min-height: 100vh;
     /* The fish's ocean. A device theme sets its own six colours on <body>

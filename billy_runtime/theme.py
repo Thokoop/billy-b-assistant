@@ -217,6 +217,19 @@ def display_name(current: dict | None = None, hostname: str | None = None) -> st
     return hostname[:1].upper() + hostname[1:]
 
 
+def named(message: str, root=INSTALL_ROOT) -> str:
+    """A status message with this device's name instead of "Billy".
+
+    Applied where messages are shown, not where they are written: updates run
+    the installation root's updater, which keeps an older release's texts.
+    Names such as Billy_Bassistant and Billy-B-assistant stay as they are.
+    """
+    if not isinstance(message, str) or "Billy" not in message:
+        return message
+    name = display_name(load(root))
+    return re.sub(r"(?<![\w/.-])Billy(?![\w/-])", lambda _: name, message)
+
+
 def main(argv=None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if args == ["display_name"]:

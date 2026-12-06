@@ -322,3 +322,42 @@ def test_no_hard_coded_billy_in_text_the_user_reads(pattern):
             if re.search(r"\bBilly\b", ALLOWED.sub("", line)):
                 found.append(f"{path.relative_to(web)}:{number}: {line.strip()[:80]}")
     assert not found, "\n".join(found)
+
+
+def test_messages_use_the_devices_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(theme, "display_name", lambda *_: "Telephone")
+    assert (
+        theme.named("Installing; Billy pauses briefly. Restart Billy.", tmp_path)
+        == "Installing; Telephone pauses briefly. Restart Telephone."
+    )
+    for unchanged in (
+        "Join Billy_Bassistant",
+        "https://github.com/Thokoop/Billy-B-assistant",
+        "/srv/Billy/file",
+        "",
+        None,
+    ):
+        assert theme.named(unchanged, tmp_path) == unchanged
+
+
+def test_software_status_names_the_device_in_an_older_updaters_messages(
+    tmp_path, monkeypatch
+):
+    from billy_runtime import system_packages, updates
+
+    monkeypatch.setattr(theme, "display_name", lambda *_: "Telephone")
+    monkeypatch.setattr(
+        system_packages, "status", lambda *_: {"message": "Billy pauses briefly"}
+    )
+    monkeypatch.setattr(updates, "state", lambda _: {})
+    monkeypatch.setattr(updates, "selection", lambda _: ({"version": "1"}, tmp_path))
+    work = {
+        "id": "a",
+        "state": "validating",
+        "message": "Checking Billy and the web interface…",
+    }
+    monkeypatch.setattr(updates, "job", lambda _: work)
+    result = updates.status(tmp_path)
+    assert result["job"]["message"] == "Checking Telephone and the web interface…"
+    assert result["packages"]["message"] == "Telephone pauses briefly"
+    assert "Billy" in work["message"]  # the stored job is left alone

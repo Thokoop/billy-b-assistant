@@ -7,7 +7,7 @@ import os
 import time
 from pathlib import Path
 
-from . import system_packages
+from . import system_packages, theme
 from .configuration import (
     ROOT,
     ConfigError,
@@ -120,7 +120,11 @@ class Recovery:
             message = 'Checking Billy and the web interface after startup.'
         else:
             kind, message = None, ''
-        notice = {'active': active, 'kind': kind, 'message': message}
+        notice = {
+            'active': active,
+            'kind': kind,
+            'message': theme.named(message, self.root),
+        }
         if kind == 'components':
             notice['detail'] = runtime_error
         return notice
