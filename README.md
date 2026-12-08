@@ -42,7 +42,7 @@ See [BUILDME.md](./docs/BUILDME.md) for detailed build/wiring instructions.
 
 **OR** 
 
-Check out my Etsy page https://thingsfromthom.etsy.com/ to buy a pre-assembled version that is ready to go.
+Buy a kit or a pre-assembled version that is ready to go: see [Fish Thing on thingsfromthom.com](https://www.thingsfromthom.com/fish-thing/).
 
 
 ---
