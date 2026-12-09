@@ -1,5 +1,6 @@
 from unittest.mock import Mock
 
+import pytest
 from conftest import definitions
 from flask import Blueprint, Flask, jsonify, request
 
@@ -97,6 +98,60 @@ def test_legacy_git_reset_is_rejected_before_data_changes():
     ):
         response, status = functions.factory_reset()
         assert status == 409 and 'Reinstall' in response.json['error']
+
+
+@pytest.mark.parametrize(
+    'before, fixed, kept',
+    [
+        (
+            'WIFI_ONBOARDING_MODE="unified"\nBILLY_DEVICE=phone\n',
+            {'MIC_PREFERENCE': "demo's #1 mic", 'WAKE_WORD_ENABLED': 'false'},
+            {
+                'WIFI_ONBOARDING_MODE': 'unified',
+                'BILLY_DEVICE': 'phone',
+                'MIC_PREFERENCE': "demo's #1 mic",
+            },
+        ),
+        ('WIFI_ONBOARDING_MODE=unified\n', {}, {'WIFI_ONBOARDING_MODE': 'unified'}),
+        ('#WIFI_ONBOARDING_MODE=unified\nBILLY_DEVICE=\n', None, {}),
+        (None, {}, {}),
+    ],
+)
+def test_settings_reset_keeps_the_setup_hotspot_and_device(
+    tmp_path, before, fixed, kept
+):
+    from pathlib import Path
+
+    from billy_runtime.configuration import reset_defaults, save_env, validate
+    from billy_runtime.system_packages import onboarding_mode
+
+    env = tmp_path / '.env'
+    if before is not None:
+        env.write_text(before + 'OPENAI_API_KEY=not-a-real-key\nFLASK_PORT=8080\n')
+    app = Flask('reset')
+    app.config['DEVICE_FIXED_SETTINGS'] = fixed
+    functions = definitions(
+        'application/webconfig/app/routes/system.py',
+        ['_remove_env_and_versions'],
+        {
+            'Path': Path,
+            'ENV_PATH': str(env),
+            'PROJECT_ROOT': str(tmp_path),
+            'Recovery': Recovery,
+            'persist_env': save_env,
+            'reset_defaults': reset_defaults,
+        },
+    )
+    with app.app_context():
+        assert functions._remove_env_and_versions()['errors'] == []
+    assert validate(env.read_text(), complete=True) == {
+        'FLASK_PORT': '80',
+        'WAKE_WORD_ENABLED': 'false',
+        'BLUETOOTH_AUTO_SWITCH': 'false',
+        **kept,
+    }
+    # What wifi_check.sh and the component check read from the file.
+    assert onboarding_mode(tmp_path) == kept.get('WIFI_ONBOARDING_MODE', 'legacy')
 
 
 def test_profile_settings_keep_using_shared_data_after_release_switch(

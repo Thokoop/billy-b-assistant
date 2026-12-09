@@ -11,7 +11,7 @@ from . import system_packages, theme
 from .configuration import (
     ROOT,
     ConfigError,
-    example_defaults,
+    reset_defaults,
     revision,
     validate_bootstrap,
 )
@@ -186,7 +186,10 @@ class Recovery:
                     content = backups[0][2]
                     mode = 'restored'
                 else:
-                    content = example_defaults(self.root / '.env.example').encode()
+                    content = reset_defaults(
+                        self.root / '.env.example',
+                        original.decode('utf-8', 'ignore'),
+                    ).encode()
                     previous_port = self.read_state().get('listen_port')
                     if isinstance(previous_port, int) and 1 <= previous_port <= 65535:
                         # Keep the known listen port even without a good core snapshot.

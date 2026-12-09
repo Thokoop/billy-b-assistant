@@ -26,9 +26,9 @@ from werkzeug.utils import secure_filename
 from billy_runtime.configuration import (
     ConfigError,
     ConflictError,
-    example_defaults,
     load_environment,
     patch_env,
+    reset_defaults,
 )
 from billy_runtime.configuration import save_env as persist_env
 from billy_runtime.profiles import profile_lock
@@ -800,13 +800,20 @@ def _remove_path(path: Path, removed: list[str]) -> None:
 
 
 def _remove_env_and_versions() -> dict:
+    from flask import current_app
+
     removed: dict[str, bool] = {"env": False, "versions": False}
     errors: list[str] = []
 
     env_path = Path(ENV_PATH)
     example_path = Path(PROJECT_ROOT) / ".env.example"
     try:
-        persist_env(env_path, example_defaults(example_path))
+        try:
+            current = env_path.read_text(encoding="utf-8", errors="ignore")
+        except FileNotFoundError:
+            current = ""
+        fixed = current_app.config.get("DEVICE_FIXED_SETTINGS")
+        persist_env(env_path, reset_defaults(example_path, current, fixed))
         Recovery(PROJECT_ROOT).state(needs_setup=True, mode="setup", good=None)
         removed["env"] = True
     except Exception as exc:

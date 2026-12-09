@@ -209,6 +209,18 @@ def test_empty_example_missing_example_and_no_backup_are_recovery_only(tmp_path)
     assert validate(example_defaults(tmp_path / 'missing'), complete=True)
 
 
+def test_damaged_settings_keep_the_setup_hotspot_and_device(tmp_path):
+    (tmp_path / '.env').write_text(
+        "WIFI_ONBOARDING_MODE='unified'\nBILLY_DEVICE=phone\n"
+        'OPENAI_API_KEY=not-a-real-key\nFLASK_PORT=broken\n'
+    )
+    content, _ = Recovery(tmp_path).prepare()
+    values = validate(content.decode())
+    assert values['WIFI_ONBOARDING_MODE'] == 'unified'
+    assert values['BILLY_DEVICE'] == 'phone'
+    assert 'OPENAI_API_KEY' not in values
+
+
 def test_good_config_crash_never_rolls_back_and_pending_rolls_back_once(store):
     good = store.env.read_bytes()
     promote(store, good)

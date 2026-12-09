@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.9.2] — Unreleased
+
+### Fixed
+
+- **Wi-Fi Setup After a Reset**: Resetting the general settings also erased which setup hotspot the installation uses, so a device set up with the newer one opened the old `Billy_Bassistant` hotspot and could be hard to reach. A reset now keeps the setup hotspot (`WIFI_ONBOARDING_MODE`), the hardware (`BILLY_DEVICE`) and the audio devices fixed by device software.
+
+---
+
 ## [2.9.1] — 2026-12-06
 
 ### Added

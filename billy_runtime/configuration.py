@@ -161,6 +161,48 @@ def patch_env(path, changes):
     return revision(updated)
 
 
+# How this installation was set up, not a preference: the kind of setup hotspot
+# and the hardware. Without them a reset device opens the old hotspot, which
+# may not be prepared on it, and can no longer be reached.
+INSTALLATION_SETTINGS = {
+    'WIFI_ONBOARDING_MODE': re.compile(r'legacy|unified', re.I),
+    'BILLY_DEVICE': re.compile(r'[A-Za-z_][A-Za-z0-9_.:]*'),
+}
+
+
+def installation_settings(text):
+    """The valid INSTALLATION_SETTINGS in a .env, also when the rest is damaged."""
+    found = {}
+    for line in text.splitlines():
+        key, separator, value = line.partition('=')
+        pattern = INSTALLATION_SETTINGS.get(key)
+        value = value.strip().strip('"').strip("'")
+        if separator and pattern and pattern.fullmatch(value):
+            found[key] = value
+    return found
+
+
+def reset_defaults(example, current, fixed=None):
+    """Default settings that keep how the installation was set up.
+
+    ``current`` is the .env being replaced; ``fixed`` are values the device
+    fixes (its audio devices), which every save writes too.
+    """
+    # Unquoted: wifi_check.sh and older releases read these lines directly.
+    kept = {**(fixed or {}), **installation_settings(current)}
+    text = example_defaults(example)
+    for key, value in kept.items():
+        if not re.fullmatch(r'[\w.:,/-]*', value):
+            value = "'" + value.replace('\\', '\\\\').replace("'", "\\'") + "'"
+        line = f'{key}={value}'
+        text, count = re.subn(
+            rf'^{re.escape(key)}=.*$', lambda _, line=line: line, text, flags=re.M
+        )
+        if not count:
+            text = f'{text.rstrip()}\n{line}\n'
+    return text
+
+
 def example_defaults(path):
     try:
         text = Path(path).read_text(encoding='utf-8')
