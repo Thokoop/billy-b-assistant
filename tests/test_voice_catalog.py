@@ -13,11 +13,13 @@ from conftest import definitions
 from flask import Blueprint, Flask, jsonify, render_template
 
 
-# OpenAI Live API reference, checked 2026-11-12. Keep this independent of the
+# OpenAI GPT-Live voice options, checked 2026-12-18. Keep this independent of the
 # implementation so accidentally dropping legacy voices breaks the regression.
 EXPECTED_LIVE = {
+    'aabha',
     'alloy',
     'ash',
+    'bailin',
     'ballad',
     'beacon',
     'bossa',
@@ -36,24 +38,32 @@ EXPECTED_LIVE = {
     'harema',
     'hornero',
     'juni',
+    'lino',
     'luciernaga',
     'marin',
     'meridian',
+    'nader',
     'nira',
     'noeul',
     'nuri',
+    'orkun',
     'pearl',
     'quartz',
     'ripple',
     'sage',
+    'sandeul',
+    'senda',
     'shida',
     'shimmer',
     'sillage',
     'stone',
+    'tanyang',
     'tempo',
     'verse',
     'vesper',
     'willow',
+    'yaz',
+    'yomna',
 }
 EXPECTED_REALTIME = {
     'alloy',
@@ -286,7 +296,12 @@ def test_saved_persona_keeps_its_fallback_voice(tmp_path, monkeypatch):
     monkeypatch.setitem(
         sys.modules,
         'core.persona_manager',
-        SimpleNamespace(persona_manager=SimpleNamespace(clear_persona_cache=Mock())),
+        SimpleNamespace(
+            persona_manager=SimpleNamespace(clear_persona_cache=Mock()),
+            ini_value=definitions(
+                'application/core/persona_manager.py', ['ini_value'], {}
+            ).ini_value,
+        ),
     )
     functions = definitions(
         'application/webconfig/app/routes/persona.py',

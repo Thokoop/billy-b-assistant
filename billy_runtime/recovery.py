@@ -75,6 +75,16 @@ class Recovery:
                 continue
         return sorted(result, reverse=True)
 
+    def erase_backups(self):
+        """Delete every saved copy of .env; they can hold API keys and passwords."""
+        self.initialize()
+        with transaction(self.env):
+            # The dotted names are what an interrupted atomic_write leaves behind.
+            for pattern in ('good-*', 'corrupt-*', '.good-*', '.corrupt-*'):
+                for path in self.directory.glob(pattern):
+                    path.unlink(missing_ok=True)
+            self.state(good=None, original=None)
+
     def notice(self):
         """Public live status only; never include configuration or access codes."""
         state = self.read_state()

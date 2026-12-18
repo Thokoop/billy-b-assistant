@@ -814,10 +814,26 @@ def _remove_env_and_versions() -> dict:
             current = ""
         fixed = current_app.config.get("DEVICE_FIXED_SETTINGS")
         persist_env(env_path, reset_defaults(example_path, current, fixed))
-        Recovery(PROJECT_ROOT).state(needs_setup=True, mode="setup", good=None)
+        # Asked for and valid, so start normally: needs_setup would show only
+        # the recovery page, without Wi-Fi setup, until .env is saved there.
+        # No rollback either: a failing start must not restore erased settings.
+        recovery = Recovery(PROJECT_ROOT)
+        recovery.state(
+            needs_setup=False,
+            mode="probation",
+            good=None,
+            failures={},
+            rollback_used=True,
+        )
         removed["env"] = True
     except Exception as exc:
         errors.append(f"Failed to reset .env: {type(exc).__name__}")
+    else:
+        # Only once the new .env is in place: until then they are the way back.
+        try:
+            recovery.erase_backups()
+        except Exception as exc:
+            errors.append(f"Failed to delete .env backups: {type(exc).__name__}")
 
     versions_path = Path(PROJECT_ROOT) / "versions.ini"
     if versions_path.exists():

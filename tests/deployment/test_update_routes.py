@@ -1,3 +1,4 @@
+import json
 from unittest.mock import Mock
 
 import pytest
@@ -122,10 +123,25 @@ def test_settings_reset_keeps_the_setup_hotspot_and_device(
 ):
     from pathlib import Path
 
-    from billy_runtime.configuration import reset_defaults, save_env, validate
+    from billy_runtime.configuration import (
+        reset_defaults,
+        revision,
+        save_env,
+        validate,
+    )
     from billy_runtime.system_packages import onboarding_mode
 
     env = tmp_path / '.env'
+    store = Recovery(tmp_path)
+    store.state(mode='restored', reason='Old error', good='old', failures={'x': 1})
+    old = b'FLASK_PORT=8080\nOPENAI_API_KEY=not-a-real-key\n'
+    digest = revision(old)
+    (store.directory / f'good-{digest}.env').write_bytes(old)
+    (store.directory / f'good-{digest}.json').write_text(
+        json.dumps({'revision': digest, 'validated_at': 1})
+    )
+    (store.directory / 'corrupt-1-abc.env').write_bytes(old)
+    (store.directory / '.good-x.env-tmp').write_bytes(old)
     if before is not None:
         env.write_text(before + 'OPENAI_API_KEY=not-a-real-key\nFLASK_PORT=8080\n')
     app = Flask('reset')
@@ -150,8 +166,46 @@ def test_settings_reset_keeps_the_setup_hotspot_and_device(
         'BLUETOOTH_AUTO_SWITCH': 'false',
         **kept,
     }
+    # The defaults are valid: start normally, not on the recovery page.
+    content, allowed = store.prepare()
+    assert allowed and content == env.read_bytes()
+    assert store.notice()['kind'] == 'startup'
+    # No copy of the erased settings is left, and a failing start restores none.
+    assert [item['name'] for item in store.environment_files()] == ['.env']
+    assert not any(
+        b'not-a-real-key' in path.read_bytes()
+        for path in tmp_path.rglob('*')
+        if path.is_file()
+    )
+    assert not any(store.failed('core', content) for _ in range(3))
+    assert env.read_bytes() == content
     # What wifi_check.sh and the component check read from the file.
     assert onboarding_mode(tmp_path) == kept.get('WIFI_ONBOARDING_MODE', 'legacy')
+
+
+def test_failed_settings_reset_keeps_the_backups(tmp_path):
+    from pathlib import Path
+
+    store = Recovery(tmp_path)
+    store.initialize()
+    backup = store.directory / 'good-old.env'
+    backup.write_text('FLASK_PORT=8080\n')
+    functions = definitions(
+        'application/webconfig/app/routes/system.py',
+        ['_remove_env_and_versions'],
+        {
+            'Path': Path,
+            'ENV_PATH': str(tmp_path / '.env'),
+            'PROJECT_ROOT': str(tmp_path),
+            'Recovery': Recovery,
+            'persist_env': Mock(side_effect=OSError),
+            'reset_defaults': Mock(return_value=''),
+        },
+    )
+    with Flask('reset').app_context():
+        result = functions._remove_env_and_versions()
+    assert result['errors'] == ['Failed to reset .env: OSError']
+    assert backup.exists()
 
 
 def test_profile_settings_keep_using_shared_data_after_release_switch(

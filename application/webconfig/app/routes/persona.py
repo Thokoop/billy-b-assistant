@@ -210,18 +210,22 @@ def save_persona():
 
     logger.verbose(f"DEBUG: Saving to file: {persona_file}")
 
+    from core.persona_manager import ini_value
+
     config = configparser.ConfigParser()
     config["PERSONALITY"] = {k: str(v) for k, v in data.get("PERSONALITY", {}).items()}
-    config["BACKSTORY"] = data.get("BACKSTORY", {})
+    config["BACKSTORY"] = {
+        k: ini_value(v) for k, v in (data.get("BACKSTORY") or {}).items()
+    }
 
     # Handle META section - can be string or object
     meta_data = data.get("META", "")
     if isinstance(meta_data, dict):
         # META is an object with name, description, instructions, voice
         config["META"] = {
-            "name": meta_data.get("name", ""),
-            "description": meta_data.get("description", ""),
-            "instructions": meta_data.get("instructions", ""),
+            "name": ini_value(meta_data.get("name", "")),
+            "description": ini_value(meta_data.get("description", "")),
+            "instructions": ini_value(meta_data.get("instructions", "")),
             "voice": meta_data.get("voice", data.get("VOICE", "ballad")),
             # Used when the provider lacks "voice" (persona_manager.py).
             "voice_fallback": str(meta_data.get("voice_fallback") or ""),
@@ -232,7 +236,7 @@ def save_persona():
     else:
         # META is a string (instructions only)
         config["META"] = {
-            "instructions": meta_data,
+            "instructions": ini_value(meta_data),
             "voice": data.get("VOICE", "ballad"),
             "mouth_articulation": data.get("MOUTH_ARTICULATION", "5"),
         }
@@ -240,7 +244,7 @@ def save_persona():
     logger.verbose(f"DEBUG: META section being written: {config['META']}")
     wakeup = data.get("WAKEUP", {})
     config["WAKEUP"] = {
-        str(k): v["text"] if isinstance(v, dict) and "text" in v else str(v)
+        str(k): ini_value(v["text"] if isinstance(v, dict) and "text" in v else v)
         for k, v in wakeup.items()
     }
     wakeup_moods = {}
@@ -298,11 +302,13 @@ def save_single_wakeup_phrase():
         # Ensure the directory exists
         persona_file.parent.mkdir(exist_ok=True)
 
+    from core.persona_manager import ini_value
+
     config = configparser.ConfigParser()
     config.read(persona_file)
     if "WAKEUP" not in config:
         config["WAKEUP"] = {}
-    config["WAKEUP"][index] = phrase
+    config["WAKEUP"][index] = ini_value(phrase)
     if moods:
         if "WAKEUP_MOODS" not in config:
             config["WAKEUP_MOODS"] = {}
@@ -323,6 +329,12 @@ def import_persona():
     else:
         return jsonify({'error': 'No file provided'}), 400
     if not ini or '[PERSONALITY]' not in ini:
+        return jsonify({'error': 'Invalid INI file'}), 400
+    from core.persona_manager import readable_persona_ini
+
+    try:
+        ini = readable_persona_ini(ini)
+    except configparser.Error:
         return jsonify({'error': 'Invalid INI file'}), 400
     try:
         with open(PERSONA_PATH, 'w') as f:
@@ -380,6 +392,12 @@ def import_persona_by_name(persona_name):
     try:
         ini_content = file.read().decode('utf-8')
         if not ini_content or '[PERSONALITY]' not in ini_content:
+            return jsonify({'error': 'Invalid INI file'}), 400
+        from core.persona_manager import readable_persona_ini
+
+        try:
+            ini_content = readable_persona_ini(ini_content)
+        except configparser.Error:
             return jsonify({'error': 'Invalid INI file'}), 400
 
         # Determine target file path

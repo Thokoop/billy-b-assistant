@@ -229,6 +229,34 @@ def _preference_is_exact(preference: str, device_name: str) -> bool:
     )
 
 
+def _only_usb_device(devices, channels_key: str, preference: str, role: str):
+    """Fall back from a saved USB port that no longer matches to the only USB device.
+
+    A USB port selection stops matching when the device moves to another port or
+    an SD card image is used in another build. With exactly one USB device of
+    that kind there is nothing to confuse it with; with several, the caller
+    still refuses to guess.
+    """
+    if not (preference or "").lower().startswith("usbpath:"):
+        return None
+    candidates: dict[str, int] = {}
+    for index, device in enumerate(devices):
+        if device[channels_key] <= 0:
+            continue
+        path = _usb_path_for_card(_parse_hw_card_index(str(device["name"])))
+        if path:
+            candidates.setdefault(path, index)
+    if len(candidates) != 1:
+        return None
+    ((path, index),) = candidates.items()
+    logger.warning(
+        f"The saved {role} USB port ({preference.split(':', 1)[1].strip()}) has no "
+        f"{role}; using the only USB {role}, on port {path}. Select it in "
+        "Settings > Audio to save this port."
+    )
+    return index
+
+
 def _pick_mic_rate(device_index: int, channels: int, preferred_rate=PROVIDER_MIC_RATE):
     for rate in [preferred_rate, 48000, 44100]:
         try:
@@ -288,6 +316,14 @@ def detect_devices(debug=False):
         mic_index = mic_exact
     if output_exact is not None:
         output_index = output_exact
+    if mic_index is None:
+        mic_index = _only_usb_device(
+            devices, "max_input_channels", MIC_PREFERENCE, "microphone"
+        )
+    if output_index is None and not TEXT_ONLY_MODE:
+        output_index = _only_usb_device(
+            devices, "max_output_channels", SPEAKER_PREFERENCE, "speaker"
+        )
 
     if mic_index is None:
         raise RuntimeError(

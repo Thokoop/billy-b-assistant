@@ -4,11 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [2.9.2] — Unreleased
+## [2.9.2] — 18-12-2026
+
+### Added
+
+- **More GPT-Live Voices**: Ten more of OpenAI's GPT-Live voices can be chosen for a persona: Yomna and Nader (Egyptian Arabic), Aabha (Indian English), Senda and Lino (Spanish from Spain), Sandeul (Korean), Bailin and Tanyang (Mandarin Chinese), and Yaz and Orkun (Turkish). The voice help links to OpenAI's list of voices by language and accent and to its guide to prompting GPT-Live for languages and accents.
 
 ### Fixed
 
-- **Wi-Fi Setup After a Reset**: Resetting the general settings also erased which setup hotspot the installation uses, so a device set up with the newer one opened the old `Billy_Bassistant` hotspot and could be hard to reach. A reset now keeps the setup hotspot (`WIFI_ONBOARDING_MODE`), the hardware (`BILLY_DEVICE`) and the audio devices fixed by device software.
+- **Audio Devices After Moving USB Ports or Restoring an Image**: A microphone or speaker saved by USB port stopped Billy from starting once it was in another port, for example after using an SD card image in another build. When the saved port no longer matches and there is exactly one USB microphone (or speaker), Billy now uses it and logs a warning; selecting it in Audio settings saves the new port. With several USB devices Billy still asks you to choose instead of guessing.
+- **Wi-Fi Setup After a Reset**: Resetting the general settings also erased which setup hotspot the installation uses, so a device set up with the newer one opened the old `Billy_Bassistant` hotspot and could be hard to reach. A reset now keeps the setup hotspot (`WIFI_ONBOARDING_MODE`), the hardware (`BILLY_DEVICE`) and the audio devices fixed by device software. Afterwards the normal web interface starts, with its Wi-Fi setup, instead of only the recovery page until `.env` was saved there.
+- **Backups Erased by a Reset**: Resetting the general settings left the automatic backups of `.env` in place, where old API keys and passwords could still be read through recovery. The reset now deletes them too, so earlier settings cannot be restored afterwards.
+- **Percent Signs in Personas**: A persona whose name, instructions, backstory or wake-up phrase contained a `%` (such as "50% off") could not be saved. It now saves and reads back as typed. An uploaded persona file written by hand with a single `%` is made readable instead of breaking the persona, and an upload that is not a valid persona file is refused without replacing the current persona.
 
 ---
 

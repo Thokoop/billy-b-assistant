@@ -9,7 +9,7 @@ from .realtime import RealtimeAIProvider
 
 
 # Live extends the Realtime catalog; keep its default first in the UI.
-# https://developers.openai.com/api/reference/resources/live/methods/create
+# https://developers.openai.com/api/docs/guides/live-conversations#voice-options
 LIVE_VOICES = (
     'marin',
     *(voice for voice in OPENAI_VOICES if voice != 'marin'),
@@ -41,6 +41,16 @@ LIVE_VOICES = (
     'hornero',
     'luciernaga',
     'pearl',
+    'yomna',
+    'nader',
+    'aabha',
+    'senda',
+    'lino',
+    'sandeul',
+    'bailin',
+    'tanyang',
+    'yaz',
+    'orkun',
 )
 
 

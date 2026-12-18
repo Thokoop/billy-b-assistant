@@ -328,7 +328,10 @@
                                 Voice changes apply to the next conversation.
                                 See <a href="https://developers.openai.com/api/docs/guides/live-conversations#voice-options"
                                        target="_blank" rel="noopener" class="underline hover:text-cyan-400">GPT-Live voice options</a>
-                                for the available voices.<br><br>
+                                for the available voices, by language and accent, and
+                                <a href="https://developers.openai.com/blog/prompting-multilingual-voice-agents"
+                                   target="_blank" rel="noopener" class="underline hover:text-cyan-400">prompting GPT-Live for languages and accents</a>
+                                for keeping a language or regional accent steady.<br><br>
                                 Wake-up clips and announcements use your selected Live voice
                                 (experimental). Wording or endings may vary.
                                 Listen to generated wake-up clips before using them.
@@ -2099,7 +2102,7 @@
                     <div class="space-y-3">
                         <label class="flex items-center gap-3 text-sm text-zinc-200">
                             <input type="checkbox" id="factory-reset-env" class="h-4 w-4">
-                            Reset general settings <span class="text-xs text-zinc-400">(.env file)</span>
+                            Reset general settings <span class="text-xs text-zinc-400">(.env file and its backups)</span>
                         </label>
                         <label class="flex items-center gap-3 text-sm text-zinc-200">
                             <input type="checkbox" id="factory-reset-profiles" class="h-4 w-4">

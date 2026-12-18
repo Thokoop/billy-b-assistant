@@ -74,3 +74,20 @@ def test_active_persona_switch_and_direct_load_remain_visible_but_cache_is_verbo
     p.logger.info.reset_mock()
     p.manager.get_available_personas()
     p.logger.info.assert_not_called()
+
+
+def test_a_preset_copy_keeps_a_percent_sign_in_its_name(personas):
+    import configparser
+
+    preset = personas.manager.persona_presets_dir / 'sale'
+    preset.mkdir(parents=True)
+    (preset / 'persona.ini').write_text(
+        '[META]\nname = Sale\ninstructions = Say 50%% off\n'
+    )
+    assert personas.manager.create_persona_from_preset('sale', 'mine', '100% Fred')
+    config = configparser.ConfigParser()
+    config.read(personas.manager.personas_dir / 'mine' / 'persona.ini')
+    assert dict(config.items('META')) == {
+        'name': '100% Fred',
+        'instructions': 'Say 50% off',
+    }

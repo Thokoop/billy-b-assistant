@@ -1286,9 +1286,11 @@ def remove_wakeup_clip():
     new_wakeup = {}
     new_wakeup_moods = {}
     old_to_new_index = {}
+    from core.persona_manager import ini_value
+
     for i, (old_k, phrase) in enumerate(wakeup.items(), start=1):
         new_index = str(i)
-        new_wakeup[new_index] = phrase
+        new_wakeup[new_index] = ini_value(phrase)
         if wakeup_moods.get(old_k):
             new_wakeup_moods[new_index] = wakeup_moods[old_k]
         old_to_new_index[old_k] = new_index
