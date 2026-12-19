@@ -46,13 +46,18 @@ def render(config, category='voice', template='components/settings-form.html'):
 def test_only_applicable_conversation_controls_are_shown(provider):
     controls = Controls(render({'REALTIME_AI_PROVIDER': provider}))
     for name in [
-        'TURN_EAGERNESS',
         'FOLLOW_UP_RETRY_LIMIT',
         'AEC_BARGE_IN_SNR_DB',
     ]:
         assert controls.available(name) == (provider in {'openai', 'xai'})
         assert 'disabled' not in controls.controls[name][0]
-    for name in ['OPENAI_LIVE_MODEL', 'OPENAI_LIVE_BACKEND_MODEL']:
+    # GPT-Live 1.2 takes it as its speech eagerness.
+    assert controls.available('TURN_EAGERNESS') == (provider != 'home-assistant')
+    for name in [
+        'OPENAI_LIVE_MODEL',
+        'OPENAI_LIVE_BACKEND_MODEL',
+        'LIVE_REASONING_EFFORT',
+    ]:
         assert controls.available(name) == (provider == 'gpt-live')
     assert controls.available('OPENAI_MODEL') == (provider == 'openai')
     assert controls.available('XAI_MODEL') == (provider == 'xai')
@@ -114,13 +119,13 @@ def test_live_retains_hidden_realtime_values_and_selected_models():
 @pytest.mark.parametrize(
     'saved, selected',
     [
-        (None, 'gpt-live-1.1'),
-        ('', 'gpt-live-1.1'),
-        ('gpt-live-1.2', 'gpt-live-1.2'),
+        (None, 'gpt-live-1.2'),
+        ('', 'gpt-live-1.2'),
+        ('gpt-live-1.1', 'gpt-live-1.1'),
         ('gpt-live-1', 'gpt-live-1'),
     ],
 )
-def test_live_model_defaults_to_1_1_and_keeps_a_saved_model(saved, selected):
+def test_live_model_defaults_to_1_2_and_keeps_a_saved_model(saved, selected):
     config = {'REALTIME_AI_PROVIDER': 'gpt-live'}
     if saved is not None:
         config['OPENAI_LIVE_MODEL'] = saved
@@ -502,3 +507,46 @@ def test_greeting_setting_only_for_a_device_that_greets(offered):
     assert shown is bool(offered)
     if shown:
         assert 'value="Hello?"' in html  # the default, as in core.config
+
+
+@pytest.mark.parametrize(
+    'saved, selected',
+    [
+        (None, 'gpt-6-luna'),
+        ('gpt-6.3-astra', 'gpt-6.3-astra'),
+        ('gpt-6-sol', 'gpt-6-sol'),
+    ],
+)
+def test_reasoning_models_offer_current_ones_and_keep_a_saved_one(saved, selected):
+    config = {'REALTIME_AI_PROVIDER': 'gpt-live'}
+    if saved is not None:
+        config['OPENAI_LIVE_BACKEND_MODEL'] = saved
+    html = render(config)
+    options = re.findall(r'<option value="(gpt-6[^"]*)"( selected)?', html)
+    assert [value for value, _ in options] == [
+        'gpt-6-luna',
+        'gpt-6.2-sol',
+        'gpt-6.3-astra',
+        'gpt-6-sol',
+    ]
+    assert [value for value, mark in options if mark] == [selected]
+
+
+@pytest.mark.parametrize(
+    'saved, selected, label',
+    [(None, 'low', 'Low'), ('', 'low', 'Low'), ('medium', 'medium', 'Medium')],
+)
+def test_reasoning_effort_is_a_slider_defaulting_to_low(saved, selected, label):
+    config = {'REALTIME_AI_PROVIDER': 'gpt-live'}
+    if saved is not None:
+        config['LIVE_REASONING_EFFORT'] = saved
+    html = render(config)
+    start = html.index('id="LIVE_REASONING_EFFORT"')
+    block = html[start : html.index('</select>', start)]
+    values = re.findall(r'<option value="([^"]*)"( selected)?', block)
+    assert [value for value, _ in values] == ['low', 'medium', 'high']
+    assert [value for value, mark in values if mark] == [selected]
+    assert 'class="hidden"' in block
+    assert re.search(rf'id="LIVE_REASONING_EFFORT-label"[^>]*>{label}<', html), (
+        'the slider names the saved effort before the page script runs'
+    )

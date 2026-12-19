@@ -337,9 +337,9 @@
                                 Listen to generated wake-up clips before using them.
                             </div>
                             <select id="OPENAI_LIVE_MODEL" name="OPENAI_LIVE_MODEL" class="field mt-1">
-                                {% set live_model = config.get('OPENAI_LIVE_MODEL') or 'gpt-live-1.1' %}
+                                {% set live_model = config.get('OPENAI_LIVE_MODEL') or 'gpt-live-1.2' %}
                                 <option value="gpt-live-1.2" {% if live_model == 'gpt-live-1.2' %}selected{% endif %}>GPT-Live 1.2</option>
-                                <option value="gpt-live-1.1" {% if live_model == 'gpt-live-1.1' %}selected{% endif %}>GPT-Live 1.1</option>
+                                <option value="gpt-live-1.1" {% if live_model == 'gpt-live-1.1' %}selected{% endif %}>GPT-Live 1.1 (previous)</option>
                                 <option value="gpt-live-1" {% if live_model == 'gpt-live-1' %}selected{% endif %}>GPT-Live 1 (deprecated, ends June 2027)</option>
                                 {% if live_model not in ['gpt-live-1.2', 'gpt-live-1.1', 'gpt-live-1'] %}
                                 <option value="{{ live_model }}" selected>{{ live_model }}</option>
@@ -363,17 +363,46 @@
                                 Voice and reasoning use the same OpenAI API key and are billed separately.
                             </div>
                             <select id="OPENAI_LIVE_BACKEND_MODEL" name="OPENAI_LIVE_BACKEND_MODEL" class="field mt-1">
-                                <option value="gpt-6-luna" {% if config.get('OPENAI_LIVE_BACKEND_MODEL', 'gpt-6-luna') == 'gpt-6-luna' %}selected{% endif %}>GPT-6 Luna</option>
-                                <option value="gpt-6-sol" {% if config.get('OPENAI_LIVE_BACKEND_MODEL') == 'gpt-6-sol' %}selected{% endif %}>GPT-6 Sol</option>
-                                {% if config.get('OPENAI_LIVE_BACKEND_MODEL') and config.get('OPENAI_LIVE_BACKEND_MODEL') not in ['gpt-6-luna', 'gpt-6-sol'] %}
+                                {% set backend_model = config.get('OPENAI_LIVE_BACKEND_MODEL') or 'gpt-6-luna' %}
+                                <option value="gpt-6-luna" {% if backend_model == 'gpt-6-luna' %}selected{% endif %}>GPT-6 Luna (fastest, default)</option>
+                                <option value="gpt-6.2-sol" {% if backend_model == 'gpt-6.2-sol' %}selected{% endif %}>GPT-6.2 Sol (everyday work)</option>
+                                <option value="gpt-6.3-astra" {% if backend_model == 'gpt-6.3-astra' %}selected{% endif %}>GPT-6.3 Astra (most capable)</option>
+                                <option value="gpt-6-sol" {% if backend_model == 'gpt-6-sol' %}selected{% endif %}>GPT-6 Sol (previous)</option>
+                                {% if config.get('OPENAI_LIVE_BACKEND_MODEL') and config.get('OPENAI_LIVE_BACKEND_MODEL') not in ['gpt-6-luna', 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6-sol'] %}
                                 <option value="{{ config.get('OPENAI_LIVE_BACKEND_MODEL') }}" selected>{{ config.get('OPENAI_LIVE_BACKEND_MODEL') }}</option>
                                 {% endif %}
                             </select>
                         </div>
                         <p class="api-field-hint">Handles requests and tools</p>
                     </div>
+                    <div class="relative">
+                        <label for="LIVE_REASONING_EFFORT-bar" class="flex justify-between items-center text-sm text-zinc-300">
+                            Reasoning effort
+                            <span class="material-icons hover:text-cyan-400 cursor-pointer ml-1"
+                                  onclick="toggleTooltip(this)" role="button" tabindex="0"
+                                  onkeydown="if (event.key === 'Enter' || event.key === ' ') toggleTooltip(this, event)"
+                                  aria-label="About the reasoning effort">help_outline</span>
+                        </label>
+                        <div class="relative">
+                            <div data-tooltip>
+                                How long the reasoning model thinks before it answers a request.<br>
+                                <b>Low</b> = quickest answers, which suits spoken conversation (default).<br>
+                                <b>Medium</b> = more thought for harder requests.<br>
+                                <b>High</b> = the most thorough, but noticeably slower.
+                            </div>
+                            {% set reasoning_effort = config.get('LIVE_REASONING_EFFORT') or 'low' %}
+                            <select id="LIVE_REASONING_EFFORT" name="LIVE_REASONING_EFFORT" class="hidden">
+                                <option value="low" {% if reasoning_effort == 'low' %}selected{% endif %}>Low</option>
+                                <option value="medium" {% if reasoning_effort == 'medium' %}selected{% endif %}>Medium</option>
+                                <option value="high" {% if reasoning_effort == 'high' %}selected{% endif %}>High</option>
+                            </select>
+                            {% set effort_step = {'low': ('Low', 0), 'medium': ('Medium', 50), 'high': ('High', 100)}.get(reasoning_effort, ('Low', 0)) %}
+                            {{ step_slider('LIVE_REASONING_EFFORT', 'Reasoning effort', effort_step[0], effort_step[1]) }}
+                        </div>
+                        <p class="api-field-hint">Speed or depth of answers</p>
+                    </div>
                 </div>
-                <p class="api-model-note">GPT-Live manages conversation timing automatically. Voice and reasoning are billed separately.</p>
+                <p class="api-model-note">GPT-Live manages conversation timing; with GPT-Live 1.2, Turn Detection Eagerness sets how quickly it answers. Voice and reasoning are billed separately.</p>
             </div>
 
             <div class="block api-provider-only {% if config.get('REALTIME_AI_PROVIDER', 'openai') != 'openai' %}hidden{% endif %}"
@@ -419,7 +448,7 @@
                         <option value="gpt-realtime-2"
                                 {% if config.get(
                         'OPENAI_MODEL') == 'gpt-realtime-2' %}selected{% endif %}>
-                        gpt-realtime-2 (previous flagship model)
+                        gpt-realtime-2 (deprecated, ends June 2027)
                         </option>
                         <option value="gpt-realtime-1.5"
                                 {% if config.get(
@@ -429,12 +458,12 @@
                         <option value="gpt-realtime"
                                 {% if config.get(
                         'OPENAI_MODEL') == 'gpt-realtime' %}selected{% endif %}>
-                        gpt-realtime (original flagship model)
+                        gpt-realtime (deprecated, ends January 2027)
                         </option>
                         <option value="gpt-realtime-mini"
                                 {% if config.get(
                         'OPENAI_MODEL') == 'gpt-realtime-mini' %}selected{% endif %}>
-                        gpt-realtime-mini (previous lower-cost model)
+                        gpt-realtime-mini (deprecated, ends January 2027)
                         </option>
                         <option value="gpt-4o-mini-realtime-preview" disabled
                                 {% if config.get(
@@ -555,8 +584,8 @@
                 interrupt an answer.
             </p>
             <div class="api-settings-grid">
-                <div class="api-provider-only" data-api-provider="openai xai"
-                     {% if config.get('REALTIME_AI_PROVIDER', 'openai') not in ('openai', 'xai') %}hidden style="display:none"{% endif %}>
+                <div class="api-provider-only" data-api-provider="openai xai gpt-live"
+                     {% if config.get('REALTIME_AI_PROVIDER', 'openai') not in ('openai', 'xai', 'gpt-live') %}hidden style="display:none"{% endif %}>
                     <label for="TURN_EAGERNESS"
                            class="flex justify-between items-center text-sm text-zinc-300 relative">
                         Turn Detection Eagerness
@@ -569,7 +598,8 @@
                             How quickly {{ device_name|default('Billy') }} should respond to you. If responses cut in too often, set low. If they feel sluggish, set high. <br/>
                             <b>Low</b> = patient (waits longer)<br/>
                             <b>Medium</b> = balanced<br/>
-                            <b>High</b> = snappy (may interrupt sooner)
+                            <b>High</b> = snappy (may interrupt sooner)<br/><br/>
+                            With GPT-Live this needs GPT-Live 1.2; earlier models keep their own timing.
                         </div>
 
                         <select id="TURN_EAGERNESS" name="TURN_EAGERNESS"
@@ -1619,6 +1649,8 @@
                             Which Home Assistant assistant answers {{ device_name|default('Billy') }}. Left on "Preferred in
                             Home Assistant" the one starred there is used, so an
                             assistant backed by a language model can be asked in plain words.
+                            If its assistant prefers handling commands locally, Home Assistant's
+                            built-in assistant tries each command first, as in Assist.
                             Home Assistant's built-in assistant only understands set phrases and
                             exact entity names.
                         </div>
