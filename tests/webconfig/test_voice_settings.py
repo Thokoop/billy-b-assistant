@@ -113,7 +113,12 @@ def test_live_retains_hidden_realtime_values_and_selected_models():
 
 @pytest.mark.parametrize(
     'saved, selected',
-    [(None, 'gpt-live-1.1'), ('', 'gpt-live-1.1'), ('gpt-live-1', 'gpt-live-1')],
+    [
+        (None, 'gpt-live-1.1'),
+        ('', 'gpt-live-1.1'),
+        ('gpt-live-1.2', 'gpt-live-1.2'),
+        ('gpt-live-1', 'gpt-live-1'),
+    ],
 )
 def test_live_model_defaults_to_1_1_and_keeps_a_saved_model(saved, selected):
     config = {'REALTIME_AI_PROVIDER': 'gpt-live'}
@@ -121,7 +126,11 @@ def test_live_model_defaults_to_1_1_and_keeps_a_saved_model(saved, selected):
         config['OPENAI_LIVE_MODEL'] = saved
     html = render(config)
     options = re.findall(r'<option value="(gpt-live-[^"]*)"( selected)?', html)
-    assert [value for value, _ in options] == ['gpt-live-1.1', 'gpt-live-1']
+    assert [value for value, _ in options] == [
+        'gpt-live-1.2',
+        'gpt-live-1.1',
+        'gpt-live-1',
+    ]
     assert [value for value, mark in options if mark] == [selected]
 
 

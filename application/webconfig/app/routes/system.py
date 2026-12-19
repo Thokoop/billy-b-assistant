@@ -1184,6 +1184,10 @@ def _page_context(current_page: str) -> dict:
             ),
             "WIFI_COUNTRIES": WIFI_COUNTRIES,
             "WIFI_ONBOARDING_ACTIVE": _is_wifi_onboarding_active(),
+            # Only the fish has a speaker of its own to preview wake-up sounds
+            # on; other devices, such as the phone with its handset, play the
+            # preview in the browser.
+            "IS_FISH": getattr(core_config, "BILLY_DEVICE", "fish") == "fish",
         },
     }
 

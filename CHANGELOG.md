@@ -4,11 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [2.9.2] — 18-12-2026
+## [2.9.2] — 19-12-2026
 
 ### Added
 
+- **GPT-Live 1.2**: Voice & AI offers OpenAI's new `gpt-live-1.2` as the GPT-Live voice model. GPT-Live 1.1 stays the default; a Billy without a saved choice keeps using it until you pick 1.2.
 - **More GPT-Live Voices**: Ten more of OpenAI's GPT-Live voices can be chosen for a persona: Yomna and Nader (Egyptian Arabic), Aabha (Indian English), Senda and Lino (Spanish from Spain), Sandeul (Korean), Bailin and Tanyang (Mandarin Chinese), and Yaz and Orkun (Turkish). The voice help links to OpenAI's list of voices by language and accent and to its guide to prompting GPT-Live for languages and accents.
+
+### Changed
+
+- **Persona Settings on Other Devices**: On a device other than the fish, such as the phone, a wake-up sound's Play button plays it in the browser, so you can hear it without lifting the handset, and Mouth Articulation is no longer shown because there is no mouth to move. The fish still plays the preview itself, moving its mouth.
 
 ### Fixed
 

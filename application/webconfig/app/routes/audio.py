@@ -19,7 +19,14 @@ from core.env_utils import set_env_key
 from core.logger import logger
 from core.wakeup import generate_wake_clip_async
 from dotenv import find_dotenv
-from flask import Blueprint, Response, jsonify, request, send_from_directory
+from flask import (
+    Blueprint,
+    Response,
+    jsonify,
+    request,
+    send_file,
+    send_from_directory,
+)
 
 from ..core_imports import core_config
 from ..state import PERSONA_PATH, PROJECT_ROOT, WAKE_UP_DIR
@@ -1017,6 +1024,59 @@ def list_wakeup_clips():
     return jsonify({"clips": clips, "moods": list(MOOD_PRESETS)})
 
 
+def _wakeup_clip_path(index: int, persona_name: str | None) -> str | None:
+    """The WAV of wake-up clip ``index`` for a persona, or None if it has none."""
+    if persona_name and (
+        persona_name in {".", ".."} or os.path.basename(persona_name) != persona_name
+    ):
+        return None
+    # If no persona specified, get current persona from persona manager
+    if not persona_name:
+        try:
+            from core.persona_manager import persona_manager
+
+            persona_name = persona_manager.current_persona
+        except Exception:
+            persona_name = "default"
+
+    # Check appropriate directory based on persona
+    sound_path = None
+    if persona_name and persona_name != "default":
+        # For non-default personas, check persona-specific directory
+        persona_sound_path = os.path.join(
+            PROJECT_ROOT, "personas", persona_name, "wakeup", f"{index}.wav"
+        )
+        if os.path.exists(persona_sound_path):
+            sound_path = persona_sound_path
+    elif persona_name == "default":
+        # For default persona, use custom directory
+        sound_path = os.path.join(
+            PROJECT_ROOT, "sounds", "wake-up", "custom", f"{index}.wav"
+        )
+
+    # If no sound path found yet, check custom directory as fallback
+    if not sound_path:
+        sound_path = os.path.join(
+            PROJECT_ROOT, "sounds", "wake-up", "custom", f"{index}.wav"
+        )
+    return sound_path if os.path.exists(sound_path) else None
+
+
+@bp.route("/wakeup/audio", methods=["GET"])
+def wakeup_clip_audio():
+    """A wake-up clip for the browser to play (devices without their own preview)."""
+    try:
+        index = int(request.args.get("index", ""))
+    except ValueError:
+        return jsonify({"error": "Invalid clip index"}), 400
+    if index < 1 or index > 99:
+        return jsonify({"error": "Invalid clip index"}), 400
+    sound_path = _wakeup_clip_path(index, request.args.get("persona"))
+    if not sound_path:
+        return jsonify({"error": f"Clip {index}.wav not found"}), 404
+    return send_file(sound_path, mimetype="audio/wav", max_age=0)
+
+
 @bp.route("/wakeup/play", methods=["POST"])
 def play_wakeup_clip():
     try:
@@ -1026,37 +1086,8 @@ def play_wakeup_clip():
         if index < 1 or index > 99:
             return jsonify({"error": "Invalid clip index"}), 400
 
-        # If no persona specified, get current persona from persona manager
-        if not persona_name:
-            try:
-                from core.persona_manager import persona_manager
-
-                persona_name = persona_manager.current_persona
-            except Exception:
-                persona_name = "default"
-
-        # Check appropriate directory based on persona
-        sound_path = None
-        if persona_name and persona_name != "default":
-            # For non-default personas, check persona-specific directory
-            persona_sound_path = os.path.join(
-                PROJECT_ROOT, "personas", persona_name, "wakeup", f"{index}.wav"
-            )
-            if os.path.exists(persona_sound_path):
-                sound_path = persona_sound_path
-        elif persona_name == "default":
-            # For default persona, use custom directory
-            sound_path = os.path.join(
-                PROJECT_ROOT, "sounds", "wake-up", "custom", f"{index}.wav"
-            )
-
-        # If no sound path found yet, check custom directory as fallback
+        sound_path = _wakeup_clip_path(index, persona_name)
         if not sound_path:
-            sound_path = os.path.join(
-                PROJECT_ROOT, "sounds", "wake-up", "custom", f"{index}.wav"
-            )
-
-        if not os.path.exists(sound_path):
             return jsonify({"error": f"Clip {index}.wav not found"}), 404
 
         # Prefer sending preview request to the running Billy service process.
