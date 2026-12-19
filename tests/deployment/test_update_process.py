@@ -1,5 +1,6 @@
 """Real process handoff on one listen socket, without GPIO, apt or systemd."""
 
+import http.client
 import os
 import shlex
 import shutil
@@ -58,7 +59,9 @@ def wait_for(url, text, timeout=15, *, exact=False):
                 body = response.read().decode()
             if (body == text) if exact else (text in body):
                 return body
-        except (OSError, urllib.error.URLError):
+        except (OSError, urllib.error.URLError, http.client.HTTPException):
+            # Still starting: a response can also be cut off while the
+            # supervisor hands the socket to a worker (IncompleteRead).
             pass
         time.sleep(0.1)
     raise AssertionError('No response containing ' + text)
