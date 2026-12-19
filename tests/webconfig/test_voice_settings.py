@@ -550,3 +550,31 @@ def test_reasoning_effort_is_a_slider_defaulting_to_low(saved, selected, label):
     assert re.search(rf'id="LIVE_REASONING_EFFORT-label"[^>]*>{label}<', html), (
         'the slider names the saved effort before the page script runs'
     )
+
+
+@pytest.mark.parametrize(
+    'saved, selected, label',
+    [
+        (None, 'medium', 'Balanced'),
+        ('low', 'low', 'Patient'),
+        ('high', 'high', 'Snappy'),
+    ],
+)
+def test_turn_eagerness_is_a_slider_beside_listening_sounds(saved, selected, label):
+    config = {'REALTIME_AI_PROVIDER': 'gpt-live'}
+    if saved is not None:
+        config['TURN_EAGERNESS'] = saved
+    html = render(config)
+    start = html.index('id="TURN_EAGERNESS"')
+    block = html[start : html.index('</select>', start)]
+    values = re.findall(r'<option value="([^"]*)"( selected)?', block)
+    assert [value for value, _ in values] == ['low', 'medium', 'high']
+    assert [value for value, mark in values if mark] == [selected]
+    assert 'class="hidden"' in block
+    assert re.search(rf'id="TURN_EAGERNESS-label"[^>]*>{label}<', html)
+    # The two sliders share a row, after the toggles.
+    assert (
+        html.index('id="LIVE_IGNORE_BACKGROUND"')
+        < html.index('id="TURN_EAGERNESS"')
+        < html.index('id="LIVE_BACKCHANNELS"')
+    )

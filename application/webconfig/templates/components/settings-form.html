@@ -584,33 +584,6 @@
                 interrupt an answer.
             </p>
             <div class="api-settings-grid">
-                <div class="api-provider-only" data-api-provider="openai xai gpt-live"
-                     {% if config.get('REALTIME_AI_PROVIDER', 'openai') not in ('openai', 'xai', 'gpt-live') %}hidden style="display:none"{% endif %}>
-                    <label for="TURN_EAGERNESS"
-                           class="flex justify-between items-center text-sm text-zinc-300 relative">
-                        Turn Detection Eagerness
-                        <span class="material-icons align-middle hover:text-cyan-400 cursor-pointer ml-1"
-                              onclick="toggleTooltip(this)">help_outline</span>
-                    </label>
-
-                    <div class="relative">
-                        <div data-tooltip>
-                            How quickly {{ device_name|default('Billy') }} should respond to you. If responses cut in too often, set low. If they feel sluggish, set high. <br/>
-                            <b>Low</b> = patient (waits longer)<br/>
-                            <b>Medium</b> = balanced<br/>
-                            <b>High</b> = snappy (may interrupt sooner)<br/><br/>
-                            With GPT-Live this needs GPT-Live 1.2; earlier models keep their own timing.
-                        </div>
-
-                        <select id="TURN_EAGERNESS" name="TURN_EAGERNESS"
-                                class="field mt-1">
-                            <option value="low" {% if config.get('TURN_EAGERNESS', 'medium') == 'low' %}selected{% endif %}>Low (patient)</option>
-                            <option value="medium" {% if config.get('TURN_EAGERNESS', 'medium') == 'medium' %}selected{% endif %}>Medium (balanced)</option>
-                            <option value="high" {% if config.get('TURN_EAGERNESS', 'medium') == 'high' %}selected{% endif %}>High (snappy)</option>
-                        </select>
-                    </div>
-                </div>
-
                 <div class="api-provider-only" data-api-provider="openai xai"
                      {% if config.get('REALTIME_AI_PROVIDER', 'openai') not in ('openai', 'xai') %}hidden style="display:none"{% endif %}>
                     <label for="FOLLOW_UP_RETRY_LIMIT"
@@ -783,6 +756,34 @@
                                    {% if config.get('LIVE_IGNORE_BACKGROUND', 'true') == 'true' %}checked{% endif %}>
                             <span class="wf-toggle-track"><span class="wf-toggle-thumb"></span></span>
                         </label>
+                    </div>
+                </div>
+
+                <div class="api-provider-only" data-api-provider="openai xai gpt-live"
+                     {% if config.get('REALTIME_AI_PROVIDER', 'openai') not in ('openai', 'xai', 'gpt-live') %}hidden style="display:none"{% endif %}>
+                    <label for="TURN_EAGERNESS-bar"
+                           class="flex justify-between items-center text-sm text-zinc-300 relative">
+                        Turn Detection Eagerness
+                        <span class="material-icons align-middle hover:text-cyan-400 cursor-pointer ml-1"
+                              onclick="toggleTooltip(this)">help_outline</span>
+                    </label>
+
+                    <div class="relative">
+                        <div data-tooltip>
+                            How quickly {{ device_name|default('Billy') }} should respond to you. If responses cut in too often, choose Patient. If they feel sluggish, choose Snappy. <br/>
+                            <b>Patient</b> = waits longer<br/>
+                            <b>Balanced</b> = in between<br/>
+                            <b>Snappy</b> = answers sooner (may interrupt sooner)<br/><br/>
+                            With GPT-Live this needs GPT-Live 1.2; earlier models keep their own timing.
+                        </div>
+                        {% set turn_eagerness = config.get('TURN_EAGERNESS') or 'medium' %}
+                        <select id="TURN_EAGERNESS" name="TURN_EAGERNESS" class="hidden">
+                            <option value="low" {% if turn_eagerness == 'low' %}selected{% endif %}>Patient</option>
+                            <option value="medium" {% if turn_eagerness == 'medium' %}selected{% endif %}>Balanced</option>
+                            <option value="high" {% if turn_eagerness == 'high' %}selected{% endif %}>Snappy</option>
+                        </select>
+                        {% set eagerness_step = {'low': ('Patient', 0), 'medium': ('Balanced', 50), 'high': ('Snappy', 100)}.get(turn_eagerness, ('Balanced', 50)) %}
+                        {{ step_slider('TURN_EAGERNESS', 'Turn Detection Eagerness', eagerness_step[0], eagerness_step[1]) }}
                     </div>
                 </div>
 
