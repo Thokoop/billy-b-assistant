@@ -189,6 +189,29 @@ function addWakeupSound(index = null, phrase = "", hasAudio = false, moods = [])
     return row;
 }
 
+// Devices without a speaker of their own to preview on (the phone's is the
+// handset) play the clip in the browser instead.
+let wakeupPreviewAudio = null;
+
+function playWakeupInBrowser(clipIndex) {
+    if (wakeupPreviewAudio) wakeupPreviewAudio.pause();
+    const query = new URLSearchParams({
+        index: String(parseInt(clipIndex)),
+        persona: getCurrentPersonaName(),
+        t: String(Date.now()),
+    });
+    const audio = new Audio(`/wakeup/audio?${query}`);
+    wakeupPreviewAudio = audio;
+    audio.addEventListener("ended", () => {
+        if (wakeupPreviewAudio === audio) wakeupPreviewAudio = null;
+    });
+    audio.play().catch((err) => {
+        if (wakeupPreviewAudio === audio) wakeupPreviewAudio = null;
+        if (err && err.name === "AbortError") return;
+        showNotification("Could not play this clip: generate it first.", "error");
+    });
+}
+
 function bindWakeupClips() {
     const wakeupSoundList = document.getElementById("wakeup-sound-list");
     if (!wakeupSoundList) return;
@@ -218,6 +241,10 @@ function bindWakeupClips() {
             }
 
             if (e.target.closest(".wakeup-play-btn")) {
+                if (wakeupSoundList.dataset.preview === "browser") {
+                    playWakeupInBrowser(clipIndex);
+                    return;
+                }
                 const tryPlay = async () => {
                     const currentPersona = getCurrentPersonaName();
                     const res = await fetch("/wakeup/play", {

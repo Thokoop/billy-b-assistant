@@ -244,7 +244,7 @@ def test_live_configuration_is_not_realtime(live):
     p = live.provider.LiveProvider('key', backend_model='gpt-6-luna')
     cfg = p.session_config(instructions, tools, voice='vesper')
     assert p._get_websocket_uri() == 'wss://api.openai.com/v1/live/sessions'
-    assert cfg['model'] == 'gpt-live-1.1'
+    assert cfg['model'] == 'gpt-live-1.2'
     assert cfg['audio'] == {
         'format': {'type': 'audio/pcm', 'rate': 24000},
         'output': {'voice': 'vesper'},
@@ -257,6 +257,38 @@ def test_live_configuration_is_not_realtime(live):
     assert [t['name'] for t in backend['tools']] == ['web_search']
     assert backend['tools'][0]['strict'] is False
     assert 'turn_detection' not in json.dumps(cfg)
+
+
+@pytest.mark.parametrize(
+    'model, eagerness, sent',
+    [
+        ('gpt-live-1.2', 'low', 'low'),
+        ('gpt-live-1.2', 'high', 'high'),
+        ('future-live', 'medium', 'medium'),
+        ('gpt-live-1.1', 'high', None),  # not documented before 1.2
+        ('gpt-live-1', 'low', None),
+        ('gpt-live-1.2', '', None),
+    ],
+)
+def test_speech_eagerness_follows_turn_eagerness_from_live_1_2(
+    live, isolated, model, eagerness, sent
+):
+    isolated.config.TURN_EAGERNESS = eagerness
+    cfg = live.provider.LiveProvider('key', model=model).session_config('Hi', [])
+    assert cfg.get('speech_eagerness') == sent
+
+
+@pytest.mark.parametrize('effort', ['low', 'medium', 'high'])
+def test_reasoning_effort_is_sent_to_the_reasoning_model(live, isolated, effort):
+    isolated.config.LIVE_REASONING_EFFORT = effort
+    cfg = live.provider.LiveProvider('key').session_config('Hi', [])
+    assert cfg['delegation']['responses']['reasoning'] == {'effort': effort}
+
+
+def test_without_a_reasoning_effort_none_is_sent(live, isolated):
+    isolated.config.LIVE_REASONING_EFFORT = ''
+    cfg = live.provider.LiveProvider('key').session_config('Hi', [])
+    assert 'reasoning' not in cfg['delegation']['responses']
 
 
 def test_connect_waits_for_session_started_and_cleans_up_errors(live):

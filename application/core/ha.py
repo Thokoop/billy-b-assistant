@@ -142,13 +142,37 @@ async def tts_url(message: str) -> str | None:
     return url or None
 
 
-async def resolve_agent_id() -> str:
-    """The agent to send with a request; empty means Home Assistant decides."""
-    configured = os.getenv("HA_AGENT_ID", HA_AGENT_ID).strip()
+# Home Assistant's own sentence-matching agent ("Home Assistant" in Assist).
+HOME_ASSISTANT_AGENT = "conversation.home_assistant"
+
+
+def conversation_requests(
+    prompt: str, language: str, configured: str, pipeline: dict
+) -> list[dict]:
+    """The ``/api/conversation/process`` bodies to try, in order.
+
+    A chosen assistant gets the prompt as it is. Left automatic, Billy follows
+    Home Assistant's preferred pipeline, including its "Prefer handling
+    commands locally": the built-in agent tries first (it sets colours,
+    brightness and the like reliably) and the pipeline's own agent only
+    answers what it does not understand, as in Home Assistant's Assist.
+    """
+    base = {"text": prompt, "language": language}
+    configured = configured.strip()
     if configured and configured.lower() != "auto":
-        return configured
-    # Unset, or explicitly automatic: follow whatever Home Assistant prefers.
-    return await preferred_agent_id()
+        return [{**base, "agent_id": configured}]
+    agent_id = str(pipeline.get("conversation_engine") or "").strip()
+    if not agent_id:
+        return [base]
+    requests = [{**base, "agent_id": agent_id}]
+    if pipeline.get("prefer_local_intents") and agent_id != HOME_ASSISTANT_AGENT:
+        requests.insert(0, {**base, "agent_id": HOME_ASSISTANT_AGENT})
+    return requests
+
+
+def handled(response) -> bool:
+    """Whether a conversation response did what was asked (not an error)."""
+    return isinstance(response, dict) and response.get("response_type") != "error"
 
 
 async def send_conversation_prompt(prompt: str) -> str | None:
@@ -162,21 +186,38 @@ async def send_conversation_prompt(prompt: str) -> str | None:
         "Content-Type": "application/json",
     }
 
-    payload: dict[str, str] = {"text": prompt, "language": HA_LANG}
-    agent_id = await resolve_agent_id()
-    if agent_id:
-        payload["agent_id"] = agent_id
+    configured = os.getenv("HA_AGENT_ID", HA_AGENT_ID)
+    automatic = not configured.strip() or configured.strip().lower() == "auto"
+    pipeline = await preferred_pipeline() if automatic else {}
+    requests = conversation_requests(prompt, HA_LANG, configured, pipeline)
 
-    try:
-        async with (
-            aiohttp.ClientSession() as session,
-            session.post(url, headers=headers, json=payload) as resp,
-        ):
-            if resp.status == 200:
+    response = None
+    for index, payload in enumerate(requests):
+        last = index == len(requests) - 1
+        try:
+            async with (
+                aiohttp.ClientSession() as session,
+                session.post(url, headers=headers, json=payload) as resp,
+            ):
+                if resp.status != 200:
+                    logger.warning(f"HA API returned HTTP {resp.status}")
+                    if last:
+                        return None
+                    continue
                 data = await resp.json()
-                return data.get("response", "")
-            logger.warning(f"HA API returned HTTP {resp.status}")
-            return None
-    except Exception as e:
-        logger.error(f"Error reaching Home Assistant API: {e}")
-        return None
+        except Exception as e:
+            logger.error(f"Error reaching Home Assistant API: {e}")
+            if last:
+                return None
+            continue
+        response = data.get("response", "")
+        if not last:
+            if handled(response):
+                logger.verbose("Home Assistant handled the command locally.", "🏠")
+                return response
+            logger.verbose(
+                "Home Assistant's built-in agent did not handle it; "
+                "asking the preferred assistant.",
+                "🏠",
+            )
+    return response

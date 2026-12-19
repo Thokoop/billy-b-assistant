@@ -91,9 +91,13 @@
                                     <a data-voice-docs="openai" href="https://developers.openai.com/api/docs/guides/realtime-conversations#voice-options"
                                        target="_blank" rel="noopener noreferrer" class="underline font-medium"
                                        {% if voice_provider != 'openai' %}hidden{% endif %}>OpenAI Realtime voices &#8599;</a>
-                                    <a data-voice-docs="gpt-live" href="https://developers.openai.com/api/reference/resources/live/methods/create"
+                                    <a data-voice-docs="gpt-live" href="https://developers.openai.com/api/docs/guides/live-conversations#voice-options"
                                        target="_blank" rel="noopener noreferrer" class="underline font-medium"
-                                       {% if voice_provider != 'gpt-live' %}hidden{% endif %}>GPT-Live voices (see the voice parameter) &#8599;</a>
+                                       {% if voice_provider != 'gpt-live' %}hidden{% endif %}>GPT-Live voices, by language and accent &#8599;</a>
+                                    <span data-voice-docs="gpt-live" {% if voice_provider != 'gpt-live' %}hidden{% endif %}><br></span>
+                                    <a data-voice-docs="gpt-live" href="https://developers.openai.com/blog/prompting-multilingual-voice-agents"
+                                       target="_blank" rel="noopener noreferrer" class="underline font-medium"
+                                       {% if voice_provider != 'gpt-live' %}hidden{% endif %}>Prompting GPT-Live for languages and accents &#8599;</a>
                                     <a data-voice-docs="xai" href="https://docs.x.ai/docs/guides/voice"
                                        target="_blank" rel="noopener noreferrer" class="underline font-medium"
                                        {% if voice_provider != 'xai' %}hidden{% endif %}>xAI voices &#8599;</a>
@@ -135,8 +139,9 @@
                             </div>
                         </div>
 
-                        <!-- Mouth Articulation Slider -->
-                        <div>
+                        <!-- Mouth Articulation Slider (hidden without motors; still in
+                             the form, so a saved value is kept) -->
+                        <div {% if "motors" in device_hidden %}hidden{% endif %}>
                             <label for="MOUTH_ARTICULATION"
                                    class="flex justify-between items-center text-sm text-zinc-300">
                                 Mouth Articulation
@@ -236,7 +241,7 @@
                         <span class="material-icons transition-transform duration-200 ml-2 rotate-0 group-hover:text-emerald-400">expand_more</span>
                     </h3>
 
-                    <div id="wakeup-sound-list" class="space-y-2">
+                    <div id="wakeup-sound-list" class="space-y-2" data-preview="{{ 'device' if config.get('IS_FISH', True) else 'browser' }}">
 
                     </div>
 

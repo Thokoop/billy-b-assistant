@@ -121,7 +121,7 @@ Use your backstory to inspire jokes, metaphors, or occasional references in conv
 # === OpenAI Config ===
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-realtime-2.1-mini")
-OPENAI_LIVE_MODEL = os.getenv("OPENAI_LIVE_MODEL", "gpt-live-1.1").strip()
+OPENAI_LIVE_MODEL = os.getenv("OPENAI_LIVE_MODEL", "gpt-live-1.2").strip()
 OPENAI_LIVE_BACKEND_MODEL = os.getenv("OPENAI_LIVE_BACKEND_MODEL", "gpt-6-luna").strip()
 # Custom GPT-Live voices: "Name|voice_id|accent;..." (core/live_voices.py).
 OPENAI_LIVE_CUSTOM_VOICES = os.getenv("OPENAI_LIVE_CUSTOM_VOICES", "").strip()
@@ -140,6 +140,11 @@ LIVE_BACKCHANNELS = _choice(
     "LIVE_BACKCHANNELS", "occasional", {"off", "occasional", "frequent"}
 )
 LIVE_IGNORE_BACKGROUND = os.getenv("LIVE_IGNORE_BACKGROUND", "true").lower() == "true"
+# How long GPT-Live's reasoning model thinks before it answers a request
+# (Voice & AI settings). Low keeps spoken answers quick, as for web search.
+LIVE_REASONING_EFFORT = _choice(
+    "LIVE_REASONING_EFFORT", "low", {"low", "medium", "high"}
+)
 CONVERSATION_STATE_ENABLED_MODELS = {
     "gpt-realtime",
     "gpt-realtime-mini",
@@ -290,7 +295,7 @@ MOOD_INSTRUCTIONS_MIN_INTERVAL_SECONDS = float(
 PLAYBACK_VOLUME = 1
 MOUTH_ARTICULATION = int(os.getenv("MOUTH_ARTICULATION", "5"))
 MOUTH_BOOST = float(os.getenv("MOUTH_BOOST", "1.0"))
-TURN_EAGERNESS = os.getenv("TURN_EAGERNESS", "high").strip().lower()
+TURN_EAGERNESS = os.getenv("TURN_EAGERNESS", "medium").strip().lower()
 HEAD_RETRACT_DELAY_SECONDS = float(os.getenv("HEAD_RETRACT_DELAY_SECONDS", "1.5"))
 WAKE_WORD_ENABLED = os.getenv("WAKE_WORD_ENABLED", "false").lower() == "true"
 WAKE_WORD_BACKEND = os.getenv("WAKE_WORD_BACKEND", "porcupine").strip().lower()

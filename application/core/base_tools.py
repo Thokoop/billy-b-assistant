@@ -88,7 +88,7 @@ def get_base_tools() -> list[dict[str, Any]]:
         {
             "name": "smart_home_command",
             "type": "function",
-            "description": "Send a DIRECT command or question to Home Assistant, phrased the way you would say it to a voice assistant: short, plain, and using the name the device actually has (e.g., 'Turn on the kitchen lights', 'What is the energy meter'). Do not describe what you want in a long sentence and do not invent entity names. **CRITICAL: Only call this for DIRECT commands. If the user asks you to ASK/CHECK/CONFIRM first (e.g., 'ask if lights should be on'), do NOT call this function - just speak the question and wait for their answer.**",
+            "description": "Send a DIRECT command or question to Home Assistant, phrased the way you would say it to a voice assistant: short, plain, and using the name the device actually has (e.g., 'Turn on the kitchen lights', 'What is the energy meter'). Do not describe what you want in a long sentence and do not invent entity names. For a light's colour, use one plain colour name ('Set the office lights to orange'); for brightness, a percentage ('Set the office lights to 40%'). Home Assistant's answer covers only that one request: if it says it cannot, try once more with a simpler phrasing, and never conclude that a device cannot do other things, especially something that already worked. **CRITICAL: Only call this for DIRECT commands. If the user asks you to ASK/CHECK/CONFIRM first (e.g., 'ask if lights should be on'), do NOT call this function - just speak the question and wait for their answer.**",
             "parameters": {
                 "type": "object",
                 "properties": {

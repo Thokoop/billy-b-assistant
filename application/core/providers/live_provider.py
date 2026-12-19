@@ -9,7 +9,7 @@ from .realtime import RealtimeAIProvider
 
 
 # Live extends the Realtime catalog; keep its default first in the UI.
-# https://developers.openai.com/api/reference/resources/live/methods/create
+# https://developers.openai.com/api/docs/guides/live-conversations#voice-options
 LIVE_VOICES = (
     'marin',
     *(voice for voice in OPENAI_VOICES if voice != 'marin'),
@@ -41,6 +41,16 @@ LIVE_VOICES = (
     'hornero',
     'luciernaga',
     'pearl',
+    'yomna',
+    'nader',
+    'aabha',
+    'senda',
+    'lino',
+    'sandeul',
+    'bailin',
+    'tanyang',
+    'yaz',
+    'orkun',
 )
 
 
@@ -158,13 +168,20 @@ def split_instructions(instructions, tools):
     return voice, backend
 
 
+# How quickly GPT-Live answers (session.speech_eagerness, from GPT-Live 1.2;
+# set once at startup). It follows Billy's Turn Detection Eagerness setting.
+# Earlier models are not documented to accept it, so they get none.
+SPEECH_EAGERNESS = {'low', 'medium', 'high'}
+NO_SPEECH_EAGERNESS = {'gpt-live-1', 'gpt-live-1.1'}
+
+
 class LiveProvider(RealtimeAIProvider):
     continuous_audio = True
 
     def __init__(
         self,
         api_key,
-        model='gpt-live-1.1',
+        model='gpt-live-1.2',
         backend_model='gpt-6-luna',
     ):
         self.api_key = api_key
@@ -219,6 +236,14 @@ class LiveProvider(RealtimeAIProvider):
                 },
             },
         }
+        from .. import config
+
+        eagerness = getattr(config, 'TURN_EAGERNESS', '')
+        if eagerness in SPEECH_EAGERNESS and self.model not in NO_SPEECH_EAGERNESS:
+            session['speech_eagerness'] = eagerness
+        effort = getattr(config, 'LIVE_REASONING_EFFORT', '')
+        if effort:
+            session['delegation']['responses']['reasoning'] = {'effort': effort}
         if kickoff:
             # Opening instructions from the app, not words the user said
             # (OpenAI's GPT-Live guidance: a developer message in input).

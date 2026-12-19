@@ -70,6 +70,7 @@ const SettingsForm = (() => {
     // refresh set the select without firing 'change'.
     const STEP_SLIDER_SELECT_IDS = new Set([
         'AEC_BARGE_IN_SNR_DB', 'UPDATE_CHANNEL', 'BLUETOOTH_RINGTONE', 'LIVE_BACKCHANNELS',
+        'LIVE_REASONING_EFFORT', 'TURN_EAGERNESS',
     ]);
 
     const syncStepSlider = (selectElement) => {

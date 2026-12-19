@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.9.2] — 19-12-2026
+
+### Added
+
+- **GPT-Live 1.2**: GPT-Live now uses OpenAI's `gpt-live-1.2` by default. A Billy that has GPT-Live 1.1 saved in Voice & AI keeps using it until you pick 1.2. With GPT-Live 1.2, Turn Detection Eagerness is shown for GPT-Live too and sets how quickly Billy answers (sent as its speech eagerness); earlier GPT-Live models keep their own timing. Turn Detection Eagerness is now a slider (Patient, Balanced, Snappy) beside Listening sounds. Without a saved choice it is Balanced (`medium`), as the settings page already showed; Billy used Snappy (`high`) until now.
+- **Newer Reasoning Models and Reasoning Effort**: GPT-Live's reasoning model can also be GPT-6.2 Sol or GPT-6.3 Astra; GPT-6 Luna stays the default and GPT-6 Sol stays selectable. A new Reasoning effort slider (`LIVE_REASONING_EFFORT`: low, medium or high) sets how long that model thinks before answering a request. It is Low by default, as for web search, so spoken answers come back sooner.
+- **More GPT-Live Voices**: Ten more of OpenAI's GPT-Live voices can be chosen for a persona: Yomna and Nader (Egyptian Arabic), Aabha (Indian English), Senda and Lino (Spanish from Spain), Sandeul (Korean), Bailin and Tanyang (Mandarin Chinese), and Yaz and Orkun (Turkish). The voice help links to OpenAI's list of voices by language and accent and to its guide to prompting GPT-Live for languages and accents.
+
+### Changed
+
+- **Realtime Model End Dates**: The OpenAI Realtime model list marks the models OpenAI retires: `gpt-realtime` and `gpt-realtime-mini` end in January 2027, `gpt-realtime-2` in June 2027. They stay selectable until then.
+- **Persona Settings on Other Devices**: On a device other than the fish, such as the phone, a wake-up sound's Play button plays it in the browser, so you can hear it without lifting the handset, and Mouth Articulation is no longer shown because there is no mouth to move. The fish still plays the preview itself, moving its mouth.
+
+### Fixed
+
+- **Home Assistant Commands Handled Locally**: With the assistant left on "Preferred in Home Assistant", Billy skipped that assistant's "Prefer handling commands locally", so every command went to its language model, which could refuse things the built-in assistant does at once (such as setting a light's colour). Billy now asks the built-in assistant first, as Assist does, and the preferred assistant answers what it does not understand. Billy also phrases light colours and brightness the way the built-in assistant understands them, and no longer takes one refused request as proof that a device can do nothing else.
+- **Audio Devices After Moving USB Ports or Restoring an Image**: A microphone or speaker saved by USB port stopped Billy from starting once it was in another port, for example after using an SD card image in another build. When the saved port no longer matches and there is exactly one USB microphone (or speaker), Billy now uses it and logs a warning; selecting it in Audio settings saves the new port. With several USB devices Billy still asks you to choose instead of guessing.
+- **Wi-Fi Setup After a Reset**: Resetting the general settings also erased which setup hotspot the installation uses, so a device set up with the newer one opened the old `Billy_Bassistant` hotspot and could be hard to reach. A reset now keeps the setup hotspot (`WIFI_ONBOARDING_MODE`), the hardware (`BILLY_DEVICE`) and the audio devices fixed by device software. Afterwards the normal web interface starts, with its Wi-Fi setup, instead of only the recovery page until `.env` was saved there.
+- **Backups Erased by a Reset**: Resetting the general settings left the automatic backups of `.env` in place, where old API keys and passwords could still be read through recovery. The reset now deletes them too, so earlier settings cannot be restored afterwards.
+- **Percent Signs in Personas**: A persona whose name, instructions, backstory or wake-up phrase contained a `%` (such as "50% off") could not be saved. It now saves and reads back as typed. An uploaded persona file written by hand with a single `%` is made readable instead of breaking the persona, and an upload that is not a valid persona file is refused without replacing the current persona.
+
+---
+
 ## [2.9.1] — 2026-12-06
 
 ### Added

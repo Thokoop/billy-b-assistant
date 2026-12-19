@@ -5,6 +5,7 @@ Handles loading and switching between different personality configurations.
 
 import configparser
 import contextlib
+import io
 from pathlib import Path
 from typing import Any, Optional
 
@@ -12,6 +13,40 @@ from billy_runtime.paths import INSTALL_ROOT
 
 from .logger import logger
 from .providers.realtime import voice_provider_registry
+
+
+def ini_value(value) -> str:
+    """A persona file value as written for its readers.
+
+    Persona files are read with configparser's default interpolation, here and
+    in older releases, so a "%" in a text is stored as "%%"."""
+    return str(value).replace("%", "%%")
+
+
+def readable_persona_ini(text: str) -> str:
+    """An uploaded persona.ini, as Billy can read it.
+
+    A file that Billy (or the persona editor demo on the website) wrote has
+    every "%" doubled and is kept as it is. A file written by hand may have a
+    single "%", which interpolation cannot read: its values are then taken
+    literally and stored doubled. Raises configparser.Error when the text is
+    not an INI file."""
+    config = configparser.ConfigParser()
+    config.read_string(text)
+    try:
+        for section in config.sections():
+            config.items(section)
+        return text
+    except configparser.InterpolationError:
+        pass
+    raw = configparser.ConfigParser(interpolation=None)
+    raw.read_string(text)
+    escaped = configparser.ConfigParser()
+    for section in raw.sections():
+        escaped[section] = {key: ini_value(value) for key, value in raw.items(section)}
+    out = io.StringIO()
+    escaped.write(out)
+    return out.getvalue()
 
 
 class PersonaManager:
@@ -313,7 +348,7 @@ class PersonaManager:
                 config.read(new_persona_file)
 
                 if config.has_section('META'):
-                    config.set('META', 'name', display_name)
+                    config.set('META', 'name', ini_value(display_name))
 
                     with open(new_persona_file, 'w') as f:
                         config.write(f)

@@ -26,9 +26,9 @@ from werkzeug.utils import secure_filename
 from billy_runtime.configuration import (
     ConfigError,
     ConflictError,
-    example_defaults,
     load_environment,
     patch_env,
+    reset_defaults,
 )
 from billy_runtime.configuration import save_env as persist_env
 from billy_runtime.profiles import profile_lock
@@ -60,6 +60,7 @@ CONFIG_KEYS = [
     "OPENAI_MODEL",
     "OPENAI_LIVE_MODEL",
     "OPENAI_LIVE_BACKEND_MODEL",
+    "LIVE_REASONING_EFFORT",
     "OPENAI_LIVE_CUSTOM_VOICES",
     "XAI_MODEL",
     "REALTIME_AI_PROVIDER",
@@ -800,17 +801,40 @@ def _remove_path(path: Path, removed: list[str]) -> None:
 
 
 def _remove_env_and_versions() -> dict:
+    from flask import current_app
+
     removed: dict[str, bool] = {"env": False, "versions": False}
     errors: list[str] = []
 
     env_path = Path(ENV_PATH)
     example_path = Path(PROJECT_ROOT) / ".env.example"
     try:
-        persist_env(env_path, example_defaults(example_path))
-        Recovery(PROJECT_ROOT).state(needs_setup=True, mode="setup", good=None)
+        try:
+            current = env_path.read_text(encoding="utf-8", errors="ignore")
+        except FileNotFoundError:
+            current = ""
+        fixed = current_app.config.get("DEVICE_FIXED_SETTINGS")
+        persist_env(env_path, reset_defaults(example_path, current, fixed))
+        # Asked for and valid, so start normally: needs_setup would show only
+        # the recovery page, without Wi-Fi setup, until .env is saved there.
+        # No rollback either: a failing start must not restore erased settings.
+        recovery = Recovery(PROJECT_ROOT)
+        recovery.state(
+            needs_setup=False,
+            mode="probation",
+            good=None,
+            failures={},
+            rollback_used=True,
+        )
         removed["env"] = True
     except Exception as exc:
         errors.append(f"Failed to reset .env: {type(exc).__name__}")
+    else:
+        # Only once the new .env is in place: until then they are the way back.
+        try:
+            recovery.erase_backups()
+        except Exception as exc:
+            errors.append(f"Failed to delete .env backups: {type(exc).__name__}")
 
     versions_path = Path(PROJECT_ROOT) / "versions.ini"
     if versions_path.exists():
@@ -1161,6 +1185,10 @@ def _page_context(current_page: str) -> dict:
             ),
             "WIFI_COUNTRIES": WIFI_COUNTRIES,
             "WIFI_ONBOARDING_ACTIVE": _is_wifi_onboarding_active(),
+            # Only the fish has a speaker of its own to preview wake-up sounds
+            # on; other devices, such as the phone with its handset, play the
+            # preview in the browser.
+            "IS_FISH": getattr(core_config, "BILLY_DEVICE", "fish") == "fish",
         },
     }
 

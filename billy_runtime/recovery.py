@@ -11,7 +11,7 @@ from . import system_packages, theme
 from .configuration import (
     ROOT,
     ConfigError,
-    example_defaults,
+    reset_defaults,
     revision,
     validate_bootstrap,
 )
@@ -74,6 +74,16 @@ class Recovery:
             except (OSError, ValueError, KeyError, TypeError):
                 continue
         return sorted(result, reverse=True)
+
+    def erase_backups(self):
+        """Delete every saved copy of .env; they can hold API keys and passwords."""
+        self.initialize()
+        with transaction(self.env):
+            # The dotted names are what an interrupted atomic_write leaves behind.
+            for pattern in ('good-*', 'corrupt-*', '.good-*', '.corrupt-*'):
+                for path in self.directory.glob(pattern):
+                    path.unlink(missing_ok=True)
+            self.state(good=None, original=None)
 
     def notice(self):
         """Public live status only; never include configuration or access codes."""
@@ -186,7 +196,10 @@ class Recovery:
                     content = backups[0][2]
                     mode = 'restored'
                 else:
-                    content = example_defaults(self.root / '.env.example').encode()
+                    content = reset_defaults(
+                        self.root / '.env.example',
+                        original.decode('utf-8', 'ignore'),
+                    ).encode()
                     previous_port = self.read_state().get('listen_port')
                     if isinstance(previous_port, int) and 1 <= previous_port <= 65535:
                         # Keep the known listen port even without a good core snapshot.

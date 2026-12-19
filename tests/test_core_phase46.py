@@ -172,6 +172,63 @@ def test_exact_device_name_wins_over_a_looser_match(audio_module, first):
     assert devices[a.OUTPUT_DEVICE_INDEX]['name'] == 'billy_phone_speaker'
 
 
+USB_PORTS = {0: None, 2: '1-1', 3: '3-2'}
+
+
+def usb_cards(a, ports):
+    a._usb_path_for_card = lambda card: ports.get(card)
+
+
+def test_stale_usb_port_falls_back_to_the_only_usb_device(audio_module):
+    a = audio_module
+    devices = [
+        device('bcm2835 Headphones (hw:0,0)', outputs=2),
+        device('USB PnP Sound Device: Audio (hw:2,0)', 1),
+        device('USB Speaker: Audio (hw:3,0)', outputs=2),
+        device('default', 32, 32),
+    ]
+    usb_cards(a, USB_PORTS)
+    a.MIC_PREFERENCE = 'usbpath:1-2'
+    a.SPEAKER_PREFERENCE = 'usbpath:1-3'
+    a.sd.query_devices = lambda: devices
+    a.sd.check_output_settings = Mock()
+    a._pick_mic_rate = Mock(return_value=24000)
+    a.logger = Mock()
+    a.detect_devices()
+    assert (a.MIC_DEVICE_INDEX, a.OUTPUT_DEVICE_INDEX) == (1, 2)
+    warnings = [c.args[0] for c in a.logger.warning.call_args_list]
+    assert any('(1-2)' in w and 'port 1-1' in w for w in warnings)
+    assert any('(1-3)' in w and 'port 3-2' in w for w in warnings)
+
+
+@pytest.mark.parametrize('role', ['microphone', 'speaker'])
+def test_stale_usb_port_with_several_usb_devices_still_refuses(audio_module, role):
+    a = audio_module
+    devices = [
+        device('USB Mic A (hw:2,0)', 1, 2),
+        device('USB Mic B (hw:3,0)', 1, 2),
+    ]
+    usb_cards(a, USB_PORTS)
+    a.MIC_PREFERENCE = 'usbpath:1-2' if role == 'microphone' else 'USB Mic A'
+    a.SPEAKER_PREFERENCE = 'usbpath:1-3' if role == 'speaker' else 'USB Mic A'
+    a.sd.query_devices = lambda: devices
+    a.sd.check_output_settings = Mock()
+    a._pick_mic_rate = Mock(return_value=24000)
+    with pytest.raises(RuntimeError, match=f'configured {role}'):
+        a.detect_devices()
+    assert a.MIC_DEVICE_INDEX is None and a.OUTPUT_DEVICE_INDEX is None
+
+
+def test_missing_named_device_does_not_fall_back_to_usb(audio_module):
+    a = audio_module
+    usb_cards(a, USB_PORTS)
+    a.MIC_PREFERENCE = 'Old Microphone'
+    a.sd.query_devices = lambda: [device('USB PnP Sound Device: Audio (hw:2,0)', 1, 2)]
+    a._pick_mic_rate = Mock(return_value=24000)
+    with pytest.raises(RuntimeError, match='configured microphone'):
+        a.detect_devices()
+
+
 @pytest.mark.parametrize(
     'failure',
     ['missing_mic', 'missing_speaker', 'unsupported_mic', 'unsupported_output'],
