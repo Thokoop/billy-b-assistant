@@ -493,6 +493,12 @@ def mqtt_send_discovery():
 
 # ----- Helpers ----------------------------------------------------------
 
+
+def say_running() -> bool:
+    """Whether an MQTT "say" is speaking (it runs outside core.button)."""
+    return _say_lock.locked()
+
+
 FORCE_OFF_TAGS = ("[[nochat]]", "[[announce-only]]", "[[one-shot]]", "[[no-follow-up]]")
 FORCE_ON_TAGS = ("[[chat]]", "[[follow-up]]")
 

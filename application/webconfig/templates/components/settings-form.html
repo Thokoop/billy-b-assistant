@@ -158,7 +158,7 @@
                                 ('openai', 'OpenAI Realtime', 'Listens, responds and uses tools with one OpenAI voice model. Requires an OpenAI API key.', 'https://developers.openai.com/api/docs/guides/realtime'),
                                 ('gpt-live', 'OpenAI GPT-Live', 'A voice model handles the conversation while a separate model handles requests and tools. Uses your OpenAI API key.', 'https://developers.openai.com/api/docs/guides/live'),
                                 ('xai', 'xAI (Grok)', 'Voice conversations powered by Grok. Requires an xAI API key.', 'https://docs.x.ai/developers/model-capabilities/audio/speech-to-speech'),
-                                ('home-assistant', 'Home Assistant Assist', (device_name|default('Billy')) ~ ' becomes the speaker and microphone for Home Assistant\'s own voice assistant, with no ' ~ (device_name|default('Billy')) ~ ' AI in between. Home Assistant hears you, answers and speaks, and can do so fully locally. Personas, profiles, memories and the library are not used. No AI provider key is needed, but a Home Assistant token is (Home Assistant settings).', 'https://www.home-assistant.io/voice_control/')
+                                ('home-assistant', 'Home Assistant Assist', (device_name|default('Billy')) ~ ' becomes the speaker and microphone for Home Assistant\'s own voice assistant, with no ' ~ (device_name|default('Billy')) ~ ' AI in between. Home Assistant hears you, answers and speaks, and can do so fully locally. Personas, profiles, memories, calendars and knowledge are not used. No AI provider key is needed, but a Home Assistant token is (Home Assistant settings).', 'https://www.home-assistant.io/voice_control/')
                             ] %}
                             <div data-api-provider="{{ provider }}"{% if config.get('REALTIME_AI_PROVIDER', 'openai') != provider %} hidden{% endif %}>
                                 <p><strong>{{ title }}</strong><br>{{ description }}</p>
@@ -2140,7 +2140,7 @@
                         </label>
                         <label class="flex items-center gap-3 text-sm text-zinc-200">
                             <input type="checkbox" id="factory-reset-profiles" class="h-4 w-4">
-                            Remove custom profiles <span class="text-xs text-zinc-400">(user profile .ini files)</span>
+                            Remove custom profiles <span class="text-xs text-zinc-400">(user profile .ini files, alarms and calendars)</span>
                         </label>
                         <label class="flex items-center gap-3 text-sm text-zinc-200">
                             <input type="checkbox" id="factory-reset-personas" class="h-4 w-4">

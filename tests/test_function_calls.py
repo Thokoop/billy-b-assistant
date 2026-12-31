@@ -121,6 +121,11 @@ def calls(request, live, monkeypatch, tmp_path):
     persona_module = isolated.load('session.persona_handler')
     s.persona_handler = persona_module.PersonaHandler(s)
     functions = isolated.load('session.function_handler')
+    functions.agenda_tools = SimpleNamespace(
+        manage_alarms=Mock(return_value={'ok': True, 'alarms': []}),
+        get_calendar=Mock(return_value={'ok': True, 'events': []}),
+        manage_events=Mock(return_value={'ok': True, 'created': {}}),
+    )
     s.function_handler = functions.FunctionHandler(s)
     # Skip pacing delays without replacing the event loop's own sleep.
     fast_asyncio = SimpleNamespace(sleep=AsyncMock(), to_thread=asyncio.to_thread)
@@ -456,6 +461,9 @@ def test_failed_preference_save_reports_failure_even_if_persona_already_matches(
         ('describe_scene', {}),
         ('smart_home_command', {'prompt': 'turn on the test lamp'}),
         ('update_personality', {'humor': 'high'}),
+        ('manage_alarms', {'action': 'list'}),
+        ('get_calendar', {}),
+        ('manage_events', {'action': 'create', 'title': 'x', 'date': '2026-03-10'}),
     ],
 )
 def test_existing_tools_complete_once_with_matching_call_id(calls, tool, args):

@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.10.0] — 2026-12-31
+
+### Added
+
+- **Alarms, Reminders and Timers**: Set them on the new Brain page or ask for them: "Wake me at seven", "Set a timer for five minutes", "Snooze". They can repeat, and a prompt tells Billy what to do when they go off, such as "Wake me up and give me the weather forecast for Utrecht". Billy rings first, also without internet, and tries again when nobody answers.
+- **Calendar**: A month and week view with your own events, alarms and reminders. Billy knows your plans for today and tomorrow, can look up other days, and adds, changes or deletes events when you ask. Events are sent to your AI provider.
+- **Linked Calendars**: Link iCloud, Google, Outlook, a CalDAV server (such as Nextcloud) or Home Assistant, or any calendar with a read-only ICS link. You choose which calendar new events go to. By voice, Billy asks before changing or deleting something in a linked calendar. Sign-in details stay on the device. See `docs/CALENDARS.md`.
+- **Event Reminders**: Up to five spoken reminders per event, from 60 days before to the start, also for calendars that can only be read. For an all-day event you choose the day and the time.
+
+### Changed
+
+- **Library Is Now Brain**: The Library page is called Brain and also holds alarms, reminders and the calendar. Its address is now `/brain`; `/library` still leads there.
+- **Factory Reset**: Resetting user profiles also deletes alarms, reminders, your own events and linked calendars.
+
+---
+
 ## [2.9.2] — 19-12-2026
 
 ### Added

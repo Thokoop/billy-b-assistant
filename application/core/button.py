@@ -11,6 +11,7 @@ from billy_runtime.paths import CODE_ROOT
 from billy_runtime.worker import progress as runtime_progress
 
 from . import audio, config, session_events
+from .agenda import delivery as agenda_delivery
 from .bluetooth import controls as bluetooth_controls
 from .bluetooth import mode as bluetooth_mode
 from .logger import logger
@@ -622,6 +623,10 @@ def trigger_session_start(
         _button_interrupt_armed
 
     if _shutdown_requested.is_set():
+        return False
+    if agenda_delivery.answer_ringing(source):
+        # Billy's alarm bell: this stops it, and its own message follows.
+        logger.info(f"Alarm answered ({source}).", "⏰")
         return False
     if bluetooth_mode.active():
         # Above the is_active branch on purpose: during a Bluetooth session

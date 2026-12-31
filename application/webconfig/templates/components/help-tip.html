@@ -1,0 +1,10 @@
+{#- A help icon with its text. Put both in one `relative` container that is as
+    wide as the text may become; the text opens below that container. -#}
+{% macro help_icon(id, about) -%}
+<button type="button" class="material-icons cursor-pointer hover:text-cyan-400" data-tooltip-target="{{ id }}"
+        aria-controls="{{ id }}" aria-label="Help: {{ about }}" title="Help" onclick="toggleTooltip(this)">help_outline</button>
+{%- endmacro %}
+
+{% macro help_text(id) -%}
+<div id="{{ id }}" data-tooltip class="help-tip" role="note">{{ caller() }}</div>
+{%- endmacro %}

@@ -99,6 +99,7 @@ def create_app() -> Flask:
 
     # Late imports to avoid circulars
     from . import websocket
+    from .routes.agenda import bp as agenda_bp
     from .routes.audio import apply_configured_mic_gain
     from .routes.audio import bp as audio_bp
     from .routes.bluetooth import bp as bluetooth_bp
@@ -119,6 +120,7 @@ def create_app() -> Flask:
     app.register_blueprint(bluetooth_bp)
     app.register_blueprint(ringtones_bp)
     app.register_blueprint(knowledge_bp)
+    app.register_blueprint(agenda_bp)
     app.register_blueprint(misc_bp)
     app.register_blueprint(songs_bp)
 

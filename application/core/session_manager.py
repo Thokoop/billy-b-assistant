@@ -15,6 +15,7 @@ import websockets.exceptions
 from billy_runtime.worker import monitored_session
 
 from . import audio
+from .agenda.delivery import note_presence
 from .config import (
     AEC_BARGE_IN_SNR_DB,
     FOLLOW_UP_RETRY_LIMIT,
@@ -713,6 +714,7 @@ class BillySession:
         if item_id:
             self._logged_user_transcript_item_ids.add(item_id)
         mood_manager.apply_user_text(transcript)
+        note_presence()
 
     def _on_user_transcript_done(self, data: dict[str, Any]):
         """Handle direct user transcription completion events."""
@@ -730,6 +732,7 @@ class BillySession:
                 if item_id:
                     self._logged_user_transcript_item_ids.add(item_id)
                 mood_manager.apply_user_text(transcript)
+                note_presence()
             return
 
         logger.verbose(

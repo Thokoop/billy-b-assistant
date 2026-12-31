@@ -18,6 +18,9 @@ The **Billy Bass Assistant** is a Raspberry Pi–powered voice assistant embedde
 - Support for the Modern Billy hardware version with 2 motors as well as the Classic Billy hardware version (3 motors)
 - Custom song playback with coordinated mouth and tail animations
 - Home Assistant command passthrough using the Conversation API
+- Alarms and reminders that ring and then carry out a prompt, such as giving the weather forecast, set by voice or in the Web UI
+- Month and week calendar with your own events, alarms and [linked calendars](docs/CALENDARS.md) from iCloud, Google, Outlook, CalDAV, Home Assistant or an ICS link, where Billy can also add and change events in the calendar you choose
+- Spoken reminders before an event, from weeks ahead to the moment it starts
 - News digest tool for headlines, weather, and sports updates 
   - Dedicated News settings section with topic-tagged RSS sources managed in the Web UI
 - Camera vision tool to let Billy capture a photo and describe what he sees (Pi Camera and USB webcam supported)

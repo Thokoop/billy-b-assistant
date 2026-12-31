@@ -33,6 +33,13 @@ Optionally:
                           first); return True when handled. ``opening`` has
                           the keys of button.request_session_start's opening.
 
+    deliver(opening, kind=, persona=)
+                          ring for an alarm or reminder (core.agenda) and wait:
+                          "answered", "unanswered" or "busy". ``opening`` is
+                          what to open the conversation with, None when only
+                          ringing makes sense. Without this method an alarm
+                          goes through ``handle_say``.
+
 ``controls`` is a :class:`DeviceControls`. A device keeps its own threads; the
 assistant keeps working with its button, wake word and MQTT triggers as
 configured.
@@ -346,6 +353,29 @@ def device_handles_say(opening: dict) -> bool:
     except Exception as exc:
         logger.error(f"Device failed to handle SAY: {exc}")
         return False
+
+
+def device_deliver(entry: dict, opening: dict | None) -> str | None:
+    """Let the active device ring for an alarm; None means Billy the fish does.
+
+    Blocks until somebody answers or the device gives up.
+    """
+    if _active_device is None:
+        return None
+    handler = getattr(_active_device, "deliver", None)
+    if not callable(handler):
+        # Device software from before alarms: it rings, but cannot tell
+        # whether anybody answered.
+        rang = opening is not None and device_handles_say(opening)
+        return "answered" if rang else "unanswered"
+    try:
+        result = handler(
+            opening, kind=entry["kind"], persona=entry.get("persona") or None
+        )
+    except Exception as exc:
+        logger.error(f"Device failed to ring for an alarm: {exc}")
+        return "unanswered"
+    return result if result in {"answered", "busy"} else "unanswered"
 
 
 def device_greets(source: str) -> bool:

@@ -865,6 +865,14 @@ def _remove_custom_profiles() -> dict:
                 except Exception as exc:
                     errors.append(f"Failed to delete profile {profile_file}: {exc}")
 
+        # Alarms and calendar links are personal data too.
+        agenda_dir = Path(PROJECT_ROOT) / "state" / "agenda"
+        if agenda_dir.exists():
+            try:
+                _remove_path(agenda_dir, removed)
+            except Exception as exc:
+                errors.append(f"Failed to delete the agenda: {exc}")
+
         return {"removed": removed, "errors": errors}
 
 
@@ -1215,9 +1223,15 @@ def songs_page():
     return render_template("songs.html", **_page_context("songs"))
 
 
+@bp.route("/brain")
+def brain_page():
+    return render_template("library.html", **_page_context("library"))
+
+
 @bp.route("/library")
 def library_page():
-    return render_template("library.html", **_page_context("library"))
+    # The page's address before 2.10.0, for bookmarks and tabs left open.
+    return redirect("/brain")
 
 
 @bp.route("/settings", defaults={"category": None})

@@ -413,6 +413,7 @@ def test_nonphysical_triggers_do_not_control_bluetooth(controls, source):
         bluetooth_controls=controls,
         logger=Mock(),
         is_active=False,
+        agenda_delivery=SimpleNamespace(answer_ringing=lambda source: False),
         _handle_active_session_button_press=Mock(),
     )
     button = definitions(
@@ -440,6 +441,7 @@ def test_realtime_active_session_dispatch_is_unchanged(controls, source, kwargs)
         bluetooth_controls=controls,
         logger=Mock(),
         is_active=True,
+        agenda_delivery=SimpleNamespace(answer_ringing=lambda source: False),
         _handle_active_session_button_press=Mock(),
     )
     button = definitions(

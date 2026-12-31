@@ -47,13 +47,13 @@
                 <span class="text-xs">Songs</span>
             </a>
 
-            <a href="/library"
+            <a href="/brain"
                data-page-link
                data-page="library"
                class="{{ nav_item_base }} {% if current_page == 'library' %}{{ nav_item_active }}{% endif %}"
-               title="Library">
-                <span class="material-icons text-3xl md:!text-4xl">library_books</span>
-                <span class="text-xs">Library</span>
+               title="Brain">
+                <span class="material-icons text-3xl md:!text-4xl">psychology</span>
+                <span class="text-xs">Brain</span>
             </a>
 
         </div>
@@ -104,6 +104,11 @@
     <script src="{{ url_for('static', filename='js/settings-form.js') }}"></script>
     <script src="{{ url_for('static', filename='js/settings-navigation.js') }}"></script>
     <script src="{{ url_for('static', filename='js/knowledge-manager.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/event-reminders.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/calendar-editor.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/calendar-link.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/calendar-view.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/agenda.js') }}"></script>
     <script src="{{ url_for('static', filename='js/persona-form.js') }}"></script>
     <script src="{{ url_for('static', filename='js/mood-panel.js') }}"></script>
     <script src="{{ url_for('static', filename='js/settings-panel.js') }}"></script>
