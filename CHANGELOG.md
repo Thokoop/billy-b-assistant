@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.10.1] — 2026-12-31
+
+### Fixed
+
+- **Web Search with GPT-Live**: The Web search switch was hidden when GPT-Live was selected, so it could not be turned on there. It is now shown for GPT-Live too.
+- **Support Development on Other Devices**: On a device that hides this section, such as the phone, it could show briefly while the page loaded, or stay visible when loading the settings failed. It is now hidden from the start.
+
+---
+
 ## [2.10.0] — 2026-12-31
 
 ### Added

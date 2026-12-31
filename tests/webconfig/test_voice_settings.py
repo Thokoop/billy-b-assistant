@@ -63,7 +63,10 @@ def test_only_applicable_conversation_controls_are_shown(provider):
     assert controls.available('XAI_MODEL') == (provider == 'xai')
     assert controls.available('OPENAI_API_KEY') == (provider in {'openai', 'gpt-live'})
     assert controls.available('XAI_API_KEY') == (provider == 'xai')
-    assert controls.available('WEB_SEARCH_ENABLED') == (provider == 'openai')
+    # The same providers the assistant offers the web_search tool to.
+    assert controls.available('WEB_SEARCH_ENABLED') == (
+        provider in {'openai', 'gpt-live'}
+    )
     # Voice interruption needs echo cancellation under every AI provider;
     # Home Assistant answers half-duplex and injects no mood.
     assert controls.available('AEC_ENABLED') == (provider != 'home-assistant')
@@ -139,8 +142,8 @@ def test_live_model_defaults_to_1_2_and_keeps_a_saved_model(saved, selected):
     assert [value for value, mark in options if mark] == [selected]
 
 
-def test_hiding_live_controls_does_not_disable_saving_their_realtime_values():
-    controls = Controls(render({'REALTIME_AI_PROVIDER': 'gpt-live'}))
+def test_hiding_web_search_does_not_disable_saving_its_value():
+    controls = Controls(render({'REALTIME_AI_PROVIDER': 'xai'}))
     for name in ['WEB_SEARCH_ENABLED']:
         assert not controls.available(name)
         assert 'disabled' not in controls.controls[name][0]
@@ -578,3 +581,12 @@ def test_turn_eagerness_is_a_slider_beside_listening_sounds(saved, selected, lab
         < html.index('id="TURN_EAGERNESS"')
         < html.index('id="LIVE_BACKCHANNELS"')
     )
+
+
+@pytest.mark.parametrize(
+    'config, hidden',
+    [({}, False), ({'SHOW_SUPPORT': 'true'}, False), ({'SHOW_SUPPORT': 'false'}, True)],
+)
+def test_support_section_is_hidden_before_any_script_runs(config, hidden):
+    tag = re.search(r'<div id="support-section"[^>]*>', render(config, 'software'))
+    assert ('display:none' in tag.group()) == hidden

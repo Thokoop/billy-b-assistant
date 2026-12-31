@@ -640,8 +640,8 @@
                     </div>
                 </div>
 
-                <div class="api-toggle-setting api-provider-only" data-api-provider="openai"
-                     {% if config.get('REALTIME_AI_PROVIDER', 'openai') != 'openai' %}hidden style="display:none"{% endif %}>
+                <div class="api-toggle-setting api-provider-only" data-api-provider="openai gpt-live"
+                     {% if config.get('REALTIME_AI_PROVIDER', 'openai') not in ('openai', 'gpt-live') %}hidden style="display:none"{% endif %}>
                     <label for="WEB_SEARCH_ENABLED"
                            class="flex justify-between items-center text-sm text-zinc-300 relative">
                         Web search
@@ -1930,7 +1930,8 @@
                     </a>
                 </div>
 
-                <div id="support-section" class="card border-rose-600">
+                <div id="support-section" class="card border-rose-600"
+                     {% if config.get('SHOW_SUPPORT', 'true')|lower != 'true' %}style="display:none"{% endif %}>
                     <h4 class="flex items-center gap-3 text-sm text-rose-300 mb-4">
                         <span class="material-icons text-rose-400 select-none" aria-hidden="true">favorite</span>
                         <span>Support Development</span>
