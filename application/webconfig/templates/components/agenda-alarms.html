@@ -1,0 +1,112 @@
+{#- Alarms and reminders on the Brain page (static/js/agenda.js). -#}
+{% from "components/help-tip.html" import help_icon, help_text %}
+<section class="card" id="agenda-alarms">
+    <div class="relative flex items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-2 min-w-0">
+            <h2 class="text-lg text-white flex items-center gap-2">
+                <span class="material-icons text-emerald-400" aria-hidden="true">alarm</span>
+                Alarms &amp; reminders
+            </h2>
+            {{ help_icon("agenda-help", "alarms and reminders") }}
+        </div>
+        {% call help_text("agenda-help") %}
+            {{ device_name|default('Billy') }} rings and then does what you wrote down.
+            You can also ask for it: “Wake me at seven with the weather”.
+        {% endcall %}
+        <button id="agenda-new" type="button" class="secondary-action secondary-action--hover--emerald button-icon shrink-0"
+                title="Add alarm or reminder" aria-label="Add alarm or reminder" aria-haspopup="dialog">
+            <span class="material-icons" aria-hidden="true">add</span>
+        </button>
+    </div>
+    {% if config.get('REALTIME_AI_PROVIDER') == 'home-assistant' -%}
+    <p class="text-xs text-zinc-400 mb-4">
+        With Home Assistant Assist, {{ device_name|default('Billy') }} only rings; the message is not spoken.
+    </p>
+    {%- endif %}
+
+    <div id="agenda-list" class="space-y-2" aria-live="polite">
+        <p class="text-sm text-zinc-400">Loading…</p>
+    </div>
+</section>
+
+{#- Outside the card, which takes the margin of its last child away. -#}
+<dialog id="agenda-editor" class="calendar-event" aria-labelledby="agenda-editor-title">
+    <form id="agenda-form" autocomplete="off">
+        <div class="flex items-center gap-3 mb-4">
+            <h3 id="agenda-editor-title" class="flex-1 text-lg text-white">New alarm or reminder</h3>
+            <button type="button" class="secondary-action secondary-action--hover--cyan button-icon shrink-0" data-close title="Close" aria-label="Close">
+                <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+            <div class="relative">
+                <div class="flex items-center gap-2">
+                    <label for="agenda-kind" class="text-sm text-zinc-300">Type</label>
+                    {{ help_icon("agenda-kind-help", "type") }}
+                </div>
+                {% call help_text("agenda-kind-help") %}
+                    An alarm rings longer, and again if nobody answers. A reminder rings briefly.
+                {% endcall %}
+                <select id="agenda-kind" class="field mt-1">
+                    <option value="alarm">Alarm</option>
+                    <option value="reminder">Reminder</option>
+                </select>
+            </div>
+            <div>
+                <label for="agenda-time" class="block text-sm text-zinc-300">Time</label>
+                <input id="agenda-time" type="time" class="field mt-1" required>
+            </div>
+            <div>
+                <label for="agenda-repeat" class="block text-sm text-zinc-300">Repeat</label>
+                <select id="agenda-repeat" class="field mt-1">
+                    <option value="none">Never</option>
+                    <option value="weekly">Every week</option>
+                    <option value="biweekly">Every 2 weeks</option>
+                    <option value="monthly">Every month</option>
+                    <option value="yearly">Every year</option>
+                </select>
+            </div>
+            <div id="agenda-date-field" class="relative">
+                <div class="flex items-center gap-2">
+                    <label id="agenda-date-label" for="agenda-date" class="text-sm text-zinc-300">Date</label>
+                    {{ help_icon("agenda-date-help", "date") }}
+                </div>
+                {% call help_text("agenda-date-help") %}
+                    Leave it empty for the next time it is this late: today, or else tomorrow.
+                {% endcall %}
+                <input id="agenda-date" type="date" class="field mt-1">
+            </div>
+        </div>
+        <fieldset id="agenda-days-field" class="mt-4">
+            <legend class="text-sm text-zinc-300">On</legend>
+            <div id="agenda-days" class="flex flex-wrap gap-2 mt-1">
+                {% for day in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] %}
+                <button type="button" class="secondary-action secondary-action--hover--emerald" data-day="{{ loop.index0 }}" aria-pressed="false">{{ day }}</button>
+                {% endfor %}
+            </div>
+        </fieldset>
+        <div class="mt-4">
+            <label for="agenda-prompt" class="block text-sm text-zinc-300">What should {{ device_name|default('Billy') }} do?</label>
+            <textarea id="agenda-prompt" rows="2" maxlength="1000" class="field mt-1"
+                      placeholder="Wake me up and give me the weather forecast for Utrecht"></textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-4 mt-4">
+            <div>
+                <label for="agenda-label" class="block text-sm text-zinc-300">Name (optional)</label>
+                <input id="agenda-label" type="text" maxlength="80" class="field mt-1" placeholder="Work">
+            </div>
+            <div>
+                <label for="agenda-persona" class="block text-sm text-zinc-300">Persona</label>
+                <select id="agenda-persona" class="field mt-1"></select>
+            </div>
+        </div>
+        <p id="agenda-error" class="hidden text-sm text-rose-400 mt-4" role="alert"></p>
+        <div class="flex justify-end gap-2 mt-4">
+            <button type="button" class="secondary-action secondary-action--hover--cyan" data-close>Cancel</button>
+            <button id="agenda-save" type="submit" class="primary-action bg-emerald-600 text-white">
+                <span class="material-icons" aria-hidden="true">save</span>
+                Save
+            </button>
+        </div>
+    </form>
+</dialog>

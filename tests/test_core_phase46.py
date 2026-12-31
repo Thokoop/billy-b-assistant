@@ -288,6 +288,11 @@ def test_startup_does_not_start_consumers_or_mark_ready_before_audio(
     monkeypatch.setitem(
         sys.modules, 'core.profile_manager', SimpleNamespace(user_manager=user)
     )
+    monkeypatch.setitem(
+        sys.modules,
+        'core.agenda',
+        SimpleNamespace(scheduler=SimpleNamespace(start=record('agenda'))),
+    )
 
     def probe():
         events.append('audio')
@@ -335,6 +340,7 @@ def test_startup_does_not_start_consumers_or_mark_ready_before_audio(
             'button ready',
             'bluetooth',
             'mqtt',
+            'agenda',
             'ready',
         ]
 

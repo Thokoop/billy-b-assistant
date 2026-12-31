@@ -54,6 +54,9 @@ Report what a tool returns as your own answer: never mention the tool, the feed
 or the source, and never read out coordinates, URLs or raw field names.
 For memory, only store volunteered user facts/preferences, not answers to your own questions.
 For camera/vision or uploaded local files, prefer the matching tool over guessing.
+For alarms, reminders, timers and calling back later, use manage_alarms; for the
+user's appointments use the calendar in these instructions or get_calendar, and
+manage_events to add, change or cancel one.
 Looking something up, in order: search_local_knowledge when the question
 touches this household or the uploaded topics; get_news_digest when it matches
 a configured feed topic; web_search for anything else you cannot know - events,
@@ -82,6 +85,8 @@ Use tool schemas for exact arguments. Call tools when clearly useful.
 For Home Assistant, call smart_home_command only for direct commands.
 For news/headlines/weather/sports, briefly say "Checking." before get_news_digest.
 For memory, only store volunteered user facts/preferences, not answers to your own questions.
+For alarms, reminders, timers and calling back later, use manage_alarms.
+For adding, changing or cancelling appointments, use manage_events.
 Give the answer in one spoken block, with no preamble announcing what you are
 about to do or say. The single exception is the brief "Checking." right before
 get_news_digest.

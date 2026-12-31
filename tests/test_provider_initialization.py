@@ -192,6 +192,9 @@ def test_core_initializes_before_profile_audio_bluetooth_and_realtime_loop(
         'core.bluetooth': SimpleNamespace(
             watcher=SimpleNamespace(start=lambda: started('bluetooth'))
         ),
+        'core.agenda': SimpleNamespace(
+            scheduler=SimpleNamespace(start=lambda: started('agenda'), stop=Mock())
+        ),
         'core.logger': SimpleNamespace(
             logger=Mock(), reload_log_level=lambda: SimpleNamespace(name='INFO')
         ),
@@ -233,6 +236,7 @@ def test_core_initializes_before_profile_audio_bluetooth_and_realtime_loop(
             'button',
             'bluetooth',
             'mqtt',
+            'agenda',
             'ready',
             'runtime-ready',
         ]
@@ -310,7 +314,7 @@ def test_web_factory_and_server_initialize_before_profiles_routes_and_background
         if factory_first:
             app = web.create_app()
             # The route blueprints plus the theme's assets (app/theme.py).
-            assert len(app.blueprints) == 10
+            assert len(app.blueprints) == 11
             assert 'theme' in app.blueprints
             # Version refresh, mic gain, hosts repair, device software updates.
             assert events == [

@@ -103,6 +103,10 @@ border of secondary buttons; `white/7` the hairline inside lists.
 
 Exceptions:
 
+- Calendar colours (`.calendar-colour--0` to `--5`: cyan, violet, amber, rose,
+  orange, lime) only tell linked calendars apart. They set `--calendar`; the
+  server picks one when a calendar is linked. Own events are emerald (`--6`),
+  alarms and reminders neutral grey with an icon.
 - Mood colours (`mood-panel.js`) and the persona trait level bars
   (`persona-form.js`) are data scales and keep their own red/yellow steps.
 
@@ -217,7 +221,7 @@ Content stays at 20 or below; only a card with open help goes to 25, so the dock
 
 - `<body class="text-white font-sans">` over the ocean gradient.
 - Content width: `max-width: 72rem` (header, log panel, captions), centred.
-- Sticky header (`.billy-header`, see 3.13) at the top; floating dock
+- Sticky header (`.billy-header`, see 3.14) at the top; floating dock
   navigation (`<footer>`) fixed at the bottom. Pages keep `pb-32` so content
   clears it.
 - Breakpoints: use 480 (small phone), 768 (`md`, split layouts) and 1100 (wide
@@ -304,8 +308,8 @@ Exceptions:
 - **Clickable card** (Recovery & reset): a normal `.card` at rest; on hover the
   border turns rose-400 and the card gets a rose/20 tint, because it leads to
   advanced, destructive options.
-- `.library-section-heading` is a card header used only on the library page.
-- Still nested (see section 5): the library page columns, the song editor's
+- `.library-section-heading` is a card header used only on the Brain page (`library.html`).
+- Still nested (see section 5): the Brain page columns, the song editor's
   audio file and tail panels, the recovery modal sections and the wake-up clip
   rows.
 
@@ -425,7 +429,9 @@ mark it as a maintenance tool.
   (`hover:text-cyan-400`) to show a small panel, 12px dark text on
   `bg-cyan-400/70` with blur, max 350px. All trigger icons can be hidden with
   the "Show tooltip icons" setting (`.tooltips-hidden`). Use it for short,
-  plain explanations.
+  plain explanations, not for steps to follow or limits to know beforehand.
+  New ones use `help_icon` and `help_text` from `components/help-tip.html`: a
+  real button, and a text (`.help-tip`) that stays within its container.
 - **Inline help** (`details.settings-inline-help`): a 2rem round `summary`
   button opening `.settings-help-panel`. Variant `.settings-warning-help` is
   amber. Use it when the text needs links or emphasis, or is a warning.
@@ -569,7 +575,46 @@ and rotates its chevron.
 - Stepper: `.wifi-stepper`, numbered steps with an emerald underline for the
   current step.
 
-### 3.13 Header
+### 3.13 Calendar
+
+`static/js/calendar-view.js` draws `#calendar-view` on the Brain page; the
+styles are `.calendar-*` in `input.css`.
+
+- **Month:** `.calendar-week` rows of seven `.calendar-day` buttons, with events
+  on top in lanes: `.calendar-item--bar` for all-day events and events of
+  several days, a dot with the time for others. A day with more than four
+  events ends with "+N more". The chosen day (emerald tint) is listed in full
+  below the month. Today has a filled emerald number.
+- **Week:** `.calendar-hours`, a scrolling time grid with a sticky header for
+  the days and all-day events. Overlapping events stand side by side; a rose
+  line marks the present time.
+- **Below 768px:** the month shows a dot per event, as phones do, and the week
+  becomes three days.
+- **Alarms and reminders** have their icon instead of a dot. In a full month
+  cell they give way to events; on a phone they are only in the day list. The
+  alarm button in the toolbar hides them.
+- **New event:** the add button (on the chosen day) or a click on an empty half
+  hour in the week opens the editor (`calendar-editor.js`). It shows errors
+  inside the dialog, as the notice bar lies behind it, and does not close by a
+  click outside, which would lose the text.
+- **Reminders of an event** (`event-reminders.js`): the chosen ones are buttons
+  that remove them, with a list below to add one. The editor saves them with the
+  event; in an opened event a change is saved at once, also for a calendar that
+  can only be read.
+- **Linked calendars** have a dialog of their own (`#calendar-links`), opened by
+  the link button beside the add button. That button turns amber when one could
+  not be read. Messages appear inside the dialog.
+- **Linking** (`calendar-link.js`) goes in steps in one form in that dialog: service, sign-in,
+  calendars. In the list the emerald `edit_calendar` button marks the default
+  calendar for new events; the editor has a list to choose another.
+- **Alarms and reminders** are added and changed in a dialog of the same kind
+  (`#agenda-editor`); the page only has the list.
+- An event opens `.calendar-event`, a native `<dialog>`. Keep it outside the
+  card: a card removes the bottom margin of its last child, which centres it.
+- Events in the grid are smaller than the 44px touch target; the day list has
+  full-size rows for the same events.
+
+### 3.14 Header
 
 `.billy-header` with `.billy-topbar`: logo (48px, 36px on mobile), name
 (16px / 650), state line (12px muted with a 7px status dot), then the action
@@ -577,17 +622,17 @@ groups. Groups are separated with `.header-separated-actions` (a left hairline).
 On phones under 480px the state line moves below the name. The logo and the
 loading image come from `/theme/images/…` (see 4.5), never `/static/images/…`.
 
-### 3.14 Back pill
+### 3.15 Back pill
 
-The "back" link at the top of the library, songs, persona and profile pages:
+The "back" link at the top of the Brain, songs, persona and profile pages:
 `group self-start inline-flex items-center gap-2 rounded-full border border-white/15 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-200 backdrop-blur-xs`
 with an `arrow_back` icon at `text-lg` that nudges left on hover.
 
-### 3.15 Handover
+### 3.16 Handover
 
 Shown on a page that Billy's own assistant uses while another assistant answers
 instead. Today that is Home Assistant Assist (`REALTIME_AI_PROVIDER=home-assistant`)
-on the Personas, Profiles, Songs and Library pages. The page keeps rendering, so
+on the Personas, Profiles, Songs and Brain pages (on Brain the alarms stay outside it: they still ring). The page keeps rendering, so
 nothing is lost and switching back needs no reload, but it is dimmed and inert,
 and one notice explains why and links to the voice provider setting.
 
@@ -719,7 +764,7 @@ character (`billy_runtime/theme.py`, a device's `theme/theme.json`).
 
 Not done yet, each can ship on its own:
 
-1. Remove the remaining nested cards: library page, song editor, recovery
+1. Remove the remaining nested cards: Brain page, song editor, recovery
    modal, wake-up clips. Each needs its own layout decision.
 2. Move the older cards' utility strings to `.card`.
 3. Rename `.wf-toggle` to `.toggle`, keeping the old name as an alias for one

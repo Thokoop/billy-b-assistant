@@ -1,0 +1,310 @@
+{#- The calendar on the Brain page: own events (calendar-editor.js), the view
+    (calendar-view.js) and linked calendars (agenda.js, calendar-link.js). -#}
+{% from "components/help-tip.html" import help_icon, help_text %}
+<section class="card" id="agenda-calendars">
+    <div class="relative flex items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-2 min-w-0">
+            <h2 class="text-lg text-white flex items-center gap-2">
+                <span class="material-icons text-emerald-400" aria-hidden="true">calendar_month</span>
+                Calendar
+            </h2>
+            {{ help_icon("calendar-help", "calendar") }}
+        </div>
+        {% call help_text("calendar-help") %}
+            {{ device_name|default('Billy') }} knows this calendar, so conversations and alarms can use your plans.
+            The events of today and tomorrow are sent to your AI provider with every conversation.
+            Anyone who talks to {{ device_name|default('Billy') }} can ask about them.
+        {% endcall %}
+        <div class="flex gap-2 shrink-0">
+            <button id="calendar-links-open" type="button" class="secondary-action secondary-action--hover--cyan button-icon"
+                    title="Linked calendars" aria-label="Linked calendars" aria-haspopup="dialog">
+                <span class="material-icons" aria-hidden="true">link</span>
+            </button>
+            <button id="event-new" type="button" class="secondary-action secondary-action--hover--emerald button-icon"
+                    title="Add event" aria-label="Add event">
+                <span class="material-icons" aria-hidden="true">add</span>
+            </button>
+        </div>
+    </div>
+
+    {#- Drawn by static/js/calendar-view.js. -#}
+    <div id="calendar-view">
+        <div class="flex flex-wrap items-center gap-2 mb-3">
+            <h3 id="calendar-title" class="text-lg text-white flex-1 min-w-36" aria-live="polite"></h3>
+            <div class="flex gap-2">
+                <button type="button" class="secondary-action secondary-action--hover--cyan button-icon" data-calendar="previous" title="Previous" aria-label="Previous">
+                    <span class="material-icons" aria-hidden="true">chevron_left</span>
+                </button>
+                <button type="button" class="secondary-action secondary-action--hover--cyan" data-calendar="today">Today</button>
+                <button type="button" class="secondary-action secondary-action--hover--cyan button-icon" data-calendar="next" title="Next" aria-label="Next">
+                    <span class="material-icons" aria-hidden="true">chevron_right</span>
+                </button>
+            </div>
+            <div class="flex gap-2" role="group" aria-label="View">
+                <button type="button" class="secondary-action secondary-action--hover--emerald" data-calendar="month" aria-pressed="true">Month</button>
+                <button type="button" class="secondary-action secondary-action--hover--emerald" data-calendar="week" aria-pressed="false">
+                    <span class="hidden md:inline">Week</span><span class="md:hidden">3 days</span>
+                </button>
+                <button type="button" class="secondary-action secondary-action--hover--emerald button-icon" data-calendar="alarms" aria-pressed="true"
+                        title="Show alarms and reminders" aria-label="Show alarms and reminders">
+                    <span class="material-icons" aria-hidden="true">alarm</span>
+                </button>
+            </div>
+        </div>
+        <div id="calendar-grid"></div>
+        <div id="calendar-day" class="mt-4" aria-live="polite"></div>
+    </div>
+</section>
+
+{#- The dialogs are outside the card, which takes the margin of its last child away. -#}
+<dialog id="calendar-links" class="calendar-event calendar-links" aria-labelledby="calendar-links-title">
+    <div class="relative flex items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-2 min-w-0">
+            <h3 id="calendar-links-title" class="text-lg text-white">Linked calendars</h3>
+            {{ help_icon("calendar-links-help", "linked calendars") }}
+        </div>
+        {% call help_text("calendar-links-help") %}
+            They are read every 15 minutes. The pencil marks the calendar for new events; you can choose another for each event.
+            Where it does not say read only, events can be added, changed and deleted, here and by voice. Anyone who talks to
+            {{ device_name|default('Billy') }} can ask for that. Events with guests are left alone.
+        {% endcall %}
+        <div class="flex gap-2 shrink-0">
+            <button id="calendar-refresh" type="button" class="secondary-action secondary-action--hover--cyan button-icon"
+                    title="Refresh calendars" aria-label="Refresh calendars">
+                <span class="material-icons" aria-hidden="true">sync</span>
+            </button>
+            <button id="calendar-links-close" type="button" class="secondary-action secondary-action--hover--cyan button-icon"
+                    title="Close" aria-label="Close">
+                <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+        </div>
+    </div>
+    <p id="calendar-status" class="text-sm mb-3" role="status"></p>
+    <div id="calendar-overview">
+        <div id="calendar-list" class="space-y-2"></div>
+        <div class="flex justify-end mt-4">
+            <button id="calendar-new" type="button" class="primary-action bg-emerald-600 text-white">
+                <span class="material-icons" aria-hidden="true">add_link</span>
+                Link a calendar
+            </button>
+        </div>
+    </div>
+    {#- Steps by static/js/calendar-link.js. -#}
+    <form id="calendar-form" class="hidden" autocomplete="off">
+        <div data-step="service">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="md:col-span-2">
+                    <label for="calendar-service" class="block text-sm text-zinc-300">Calendar</label>
+                    <select id="calendar-service" class="field mt-1">
+                        <option value="icloud">iCloud</option>
+                        <option value="google">Google</option>
+                        <option value="microsoft">Outlook / Microsoft 365</option>
+                        <option value="caldav">Own server (CalDAV): Nextcloud, Fastmail…</option>
+                        <option value="homeassistant">Home Assistant</option>
+                        <option value="ics">Calendar link (ICS), read only</option>
+                    </select>
+                </div>
+                <div data-field>
+                    <label for="calendar-name" class="block text-sm text-zinc-300">Name</label>
+                    <input id="calendar-name" type="text" maxlength="60" class="field mt-1" placeholder="Family">
+                </div>
+                <div data-field>
+                    <label for="calendar-url" class="block text-sm text-zinc-300">Calendar link (ICS)</label>
+                    <input id="calendar-url" type="text" inputmode="url" spellcheck="false" class="field mt-1"
+                           placeholder="https://… or webcal://…">
+                </div>
+                <div data-field class="md:col-span-2">
+                    <label for="calendar-server" class="block text-sm text-zinc-300">Server address</label>
+                    <input id="calendar-server" type="text" inputmode="url" spellcheck="false" class="field mt-1"
+                           placeholder="https://cloud.example.com/remote.php/dav">
+                </div>
+                <div data-field>
+                    <label for="calendar-username" class="block text-sm text-zinc-300">User name or email address</label>
+                    <input id="calendar-username" type="text" autocapitalize="none" spellcheck="false" class="field mt-1">
+                </div>
+                <div data-field>
+                    <label for="calendar-password" class="block text-sm text-zinc-300">App password</label>
+                    <input id="calendar-password" type="password" autocomplete="new-password" class="field mt-1">
+                </div>
+                <div data-field>
+                    <label for="calendar-client-id" class="block text-sm text-zinc-300">Client ID</label>
+                    <input id="calendar-client-id" type="text" spellcheck="false" class="field mt-1">
+                </div>
+                <div data-field>
+                    <label for="calendar-client-secret" class="block text-sm text-zinc-300">Client secret</label>
+                    <input id="calendar-client-secret" type="password" autocomplete="new-password" class="field mt-1">
+                </div>
+            </div>
+            <p data-help="icloud" class="text-xs text-zinc-400 mt-2">
+                Make an app password at account.apple.com → Sign-In and Security → App-Specific Passwords. Your normal password does not work.
+            </p>
+            <p data-help="caldav" class="text-xs text-zinc-400 mt-2">
+                Use an app password if your service has them. Without https only an address in your own network works.
+            </p>
+            <p data-help="google:app" class="text-xs text-zinc-400 mt-2">
+                In console.cloud.google.com: make a project, enable the Google Calendar API and make an OAuth client of the type Desktop app.
+                Set the publishing status to In production; with Testing, Google ends the sign-in after 7 days.
+            </p>
+            <p data-help="microsoft:app" class="text-xs text-zinc-400 mt-2">
+                In entra.microsoft.com → App registrations: make an app for personal and work accounts, allow public client flows
+                and add the delegated Microsoft Graph permission Calendars.ReadWrite.
+            </p>
+            <p data-help="homeassistant" class="text-xs text-zinc-400 mt-2">
+                Uses the Home Assistant address and token from Settings. Home Assistant decides per calendar whether events can be added,
+                changed or deleted, and does not tell whether an event has guests.
+            </p>
+            <p data-help="ics" class="text-xs text-zinc-400 mt-2">
+                Google: calendar settings → “Secret address in iCal format”. Outlook: Shared calendars → Publish → ICS.
+                iCloud: share as Public Calendar. Keep the link private: it opens the whole calendar.
+            </p>
+        </div>
+
+        <div data-step="google" class="hidden space-y-3 text-sm text-zinc-300">
+            <p>1. <a data-sign-in href="#" target="_blank" rel="noopener noreferrer" class="text-cyan-400 underline">Sign in with Google</a> and give access to your calendar.</p>
+            <p>2. The last page does not load. That is right: copy its whole address and paste it here.</p>
+            <div>
+                <label for="calendar-answer" class="block text-sm text-zinc-300">Address of the last page</label>
+                <input id="calendar-answer" type="text" inputmode="url" spellcheck="false" class="field mt-1" placeholder="http://127.0.0.1:8765/?state=…">
+            </div>
+        </div>
+
+        <div data-step="microsoft" class="hidden space-y-3 text-sm text-zinc-300">
+            <p>Open <a data-sign-in href="#" target="_blank" rel="noopener noreferrer" class="text-cyan-400 underline">Microsoft’s sign-in page</a> and enter this code:</p>
+            <p id="calendar-code" class="text-2xl text-white tracking-widest select-all"></p>
+            <p class="text-xs text-zinc-400" role="status">Waiting until you have signed in…</p>
+        </div>
+
+        <div data-step="choose" class="hidden space-y-4">
+            <fieldset>
+                <legend class="text-sm text-zinc-300">Show these calendars</legend>
+                <div id="calendar-choices" class="space-y-2 mt-2"></div>
+            </fieldset>
+            <div>
+                <label for="calendar-write" class="block text-sm text-zinc-300">New events go to, by default</label>
+                <select id="calendar-write" class="field mt-1"></select>
+            </div>
+        </div>
+
+        <p id="calendar-error" class="hidden text-sm text-rose-400 mt-3" role="alert"></p>
+        <div class="flex justify-end gap-2 mt-4">
+            <button id="calendar-cancel" type="button" class="secondary-action secondary-action--hover--cyan">Cancel</button>
+            <button id="calendar-save" type="submit" class="primary-action bg-emerald-600 text-white">
+                <span class="material-icons" aria-hidden="true">add</span>
+                <span id="calendar-save-label">Continue</span>
+            </button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="calendar-event" class="calendar-event" aria-labelledby="calendar-event-title">
+    <div class="flex items-start gap-3">
+        <span id="calendar-event-dot" class="calendar-dot mt-2" aria-hidden="true"></span>
+        <h3 id="calendar-event-title" class="flex-1 min-w-0 break-words text-lg text-white"></h3>
+        <button type="button" class="secondary-action secondary-action--hover--cyan button-icon shrink-0" data-calendar="close" title="Close" aria-label="Close">
+            <span class="material-icons" aria-hidden="true">close</span>
+        </button>
+    </div>
+    <dl id="calendar-event-details" class="mt-3 space-y-2 text-sm"></dl>
+    <div id="calendar-event-reminders" class="mt-3 hidden" role="group" aria-labelledby="calendar-event-remind-label">
+        <p id="calendar-event-remind-label" class="text-xs text-zinc-400 mb-1">Remind me</p>
+        <div id="calendar-event-remind"></div>
+        <p id="calendar-event-error" class="text-sm text-rose-400 mt-1" role="alert"></p>
+    </div>
+    <div id="calendar-event-actions" class="flex flex-wrap justify-end gap-2 mt-4 hidden">
+        <button type="button" class="secondary-action secondary-action--hover--rose" data-calendar="delete-one">Delete this day</button>
+        <button type="button" class="secondary-action secondary-action--hover--rose" data-calendar="delete">
+            <span class="material-icons" aria-hidden="true">delete</span>
+            <span id="calendar-delete-label">Delete</span>
+        </button>
+        <button type="button" class="secondary-action secondary-action--hover--amber" data-calendar="edit">
+            <span class="material-icons" aria-hidden="true">edit</span>
+            Edit
+        </button>
+    </div>
+</dialog>
+
+<dialog id="calendar-editor" class="calendar-event" aria-labelledby="calendar-editor-title">
+    <form id="calendar-editor-form" autocomplete="off">
+        <div class="flex items-center gap-3 mb-4">
+            <h3 id="calendar-editor-title" class="flex-1 text-lg text-white">New event</h3>
+            <button type="button" class="secondary-action secondary-action--hover--cyan button-icon shrink-0" data-close title="Close" aria-label="Close">
+                <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+        </div>
+        <div class="space-y-4">
+            <div>
+                <label for="event-title" class="block text-sm text-zinc-300">Title</label>
+                <input id="event-title" type="text" maxlength="200" class="field mt-1" required>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+                <span class="text-sm text-zinc-300">All day</span>
+                <label class="wf-toggle" title="All day">
+                    <input id="event-all-day" type="checkbox" aria-label="All day">
+                    <span class="wf-toggle-track"><span class="wf-toggle-thumb"></span></span>
+                </label>
+            </div>
+            <fieldset>
+                <legend class="text-sm text-zinc-300">Starts</legend>
+                <div class="flex gap-2 mt-1">
+                    <input id="event-date" type="date" class="field flex-1 min-w-0" aria-label="Start date" required>
+                    <input id="event-time" type="time" class="field w-28 shrink-0" aria-label="Start time">
+                </div>
+            </fieldset>
+            <fieldset>
+                <legend class="text-sm text-zinc-300">Ends</legend>
+                <div class="flex gap-2 mt-1">
+                    <input id="event-end-date" type="date" class="field flex-1 min-w-0" aria-label="End date" required>
+                    <input id="event-end-time" type="time" class="field w-28 shrink-0" aria-label="End time">
+                </div>
+            </fieldset>
+            <div>
+                <label for="event-location" class="block text-sm text-zinc-300">Location (optional)</label>
+                <input id="event-location" type="text" maxlength="200" class="field mt-1">
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label for="event-repeat" class="block text-sm text-zinc-300">Repeat</label>
+                    <select id="event-repeat" class="field mt-1">
+                        <option value="none">Never</option>
+                        <option value="daily">Every day</option>
+                        <option value="weekdays">Weekdays</option>
+                        <option value="weekly">Every week</option>
+                        <option value="biweekly">Every 2 weeks</option>
+                        <option value="monthly">Every month</option>
+                        <option value="yearly">Every year</option>
+                        <option id="event-repeat-custom" value="custom" hidden disabled>Other</option>
+                    </select>
+                </div>
+                <div id="event-until-field">
+                    <label for="event-until" class="block text-sm text-zinc-300">Until (optional)</label>
+                    <input id="event-until" type="date" class="field mt-1">
+                </div>
+            </div>
+            <div class="relative" role="group" aria-labelledby="event-remind-label">
+                <div class="flex items-center gap-2 mb-1">
+                    <p id="event-remind-label" class="text-sm text-zinc-300">Remind me</p>
+                    {{ help_icon("event-remind-help", "reminders") }}
+                </div>
+                {% call help_text("event-remind-help") %}
+                    {{ device_name|default('Billy') }} rings and tells you. This is kept on {{ device_name|default('Billy') }} and not in
+                    a linked calendar, so your other devices do not ring.
+                {% endcall %}
+                <div id="event-remind"></div>
+            </div>
+            <p id="event-series" class="text-xs text-zinc-400">Changes apply to every day of this repeating event.</p>
+            <div id="event-calendar-field">
+                <label for="event-calendar" class="block text-sm text-zinc-300">Calendar</label>
+                <select id="event-calendar" class="field mt-1"></select>
+            </div>
+            <p id="event-calendar-name" class="text-xs text-zinc-400"></p>
+            <p id="event-error" class="text-sm text-rose-400" role="alert"></p>
+        </div>
+        <div class="flex justify-end gap-2 mt-4">
+            <button type="button" class="secondary-action secondary-action--hover--cyan" data-close>Cancel</button>
+            <button id="event-save" type="submit" class="primary-action bg-emerald-600 text-white">
+                <span class="material-icons" aria-hidden="true">save</span>
+                Save
+            </button>
+        </div>
+    </form>
+</dialog>

@@ -12,6 +12,7 @@ import numpy as np
 from websockets.exceptions import ConnectionClosed
 
 from .. import audio
+from ..agenda.delivery import note_presence
 from ..config import MIC_TIMEOUT_SECONDS, SILENCE_THRESHOLD, TEXT_ONLY_MODE
 from ..logger import logger
 from ..providers.live_provider import live_tools, split_instructions
@@ -333,6 +334,8 @@ class LiveSession:
         self.transcript.append(
             speaker, event.get('delta'), event.get('start_ms'), event.get('end_ms')
         )
+        if speaker == 'user' and (event.get('delta') or '').strip():
+            note_presence()
 
     def _log_transcript(self):
         text = self.transcript.finish()

@@ -421,7 +421,7 @@ HANDOVER_PAGES = {
     'personas': "Personas give Billyphone's own AI",
     'profiles': "Profiles and their memories are for Billyphone's own AI",
     'songs': 'Songs started from Home Assistant or MQTT, and Song mode, still play',
-    'library': "The library is knowledge for Billyphone's own AI",
+    'library': "Calendars and knowledge are for Billyphone's own AI",
 }
 
 

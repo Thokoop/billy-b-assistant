@@ -17,7 +17,8 @@ const MainPageRouter = (() => {
                 return "profiles";
             case "/songs-page":
                 return "songs";
-            case "/library":
+            case "/brain":
+            case "/library": // its address before 2.10.0
                 return "library";
             case "/settings":
                 return "settings";
@@ -73,6 +74,7 @@ const MainPageRouter = (() => {
         }
 
         if (pageName === "library") {
+            window.AgendaPanel?.bindUI();
             SettingsForm.bindNewsSources();
             if (window.KnowledgeManager?.bindUI) {
                 window.KnowledgeManager.bindUI();

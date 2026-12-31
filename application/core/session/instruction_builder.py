@@ -14,6 +14,7 @@ from ..config import (
     _filter_vision_instruction_line,
     get_tool_instructions,
 )
+from ..logger import logger
 from ..mood import mood_manager
 from ..persona import PersonaProfile
 from ..persona_manager import persona_manager
@@ -54,6 +55,7 @@ class InstructionBuilder:
                 self._build_personality_section(persona_data),
                 self._build_backstory_section(persona_data),
                 mood_manager.get_prompt_section() if MOOD_INSTRUCTIONS_ENABLED else "",
+                self._build_calendar_section(),
                 self._build_time_section(),
             ]
             return "\n---\n".join(filter(None, sections))
@@ -68,6 +70,8 @@ class InstructionBuilder:
         )
         if MOOD_INSTRUCTIONS_ENABLED:
             fallback_instructions += f"\n---\n{mood_manager.get_prompt_section()}"
+        if calendar := self._build_calendar_section():
+            fallback_instructions += f"\n---\n{calendar}"
         fallback_instructions += f"\n---\n{self._build_time_section()}"
         return _filter_vision_instruction_line(fallback_instructions)
 
@@ -90,6 +94,7 @@ class InstructionBuilder:
                 self._build_backstory_section(persona_data),
                 self._build_user_context_section(user_profile),
                 mood_manager.get_prompt_section() if MOOD_INSTRUCTIONS_ENABLED else "",
+                self._build_calendar_section(),
                 self._build_time_section(),
             ]
             return "\n---\n".join(filter(None, sections))
@@ -101,8 +106,23 @@ class InstructionBuilder:
         )
         if MOOD_INSTRUCTIONS_ENABLED:
             fallback += f"\n---\n{mood_manager.get_prompt_section()}"
+        if calendar := self._build_calendar_section():
+            fallback += f"\n---\n{calendar}"
         fallback += f"\n---\n{self._build_time_section()}"
         return _filter_vision_instruction_line(fallback)
+
+    def _build_calendar_section(self) -> str:
+        """Today and tomorrow from the user's calendars; "" without any.
+
+        Next to the time section, for the same reason: it changes by the day.
+        """
+        try:
+            from ..agenda.feeds import prompt_section
+
+            return prompt_section()
+        except Exception as exc:  # never stop a conversation for this
+            logger.warning(f"Calendar left out of the instructions: {exc}")
+            return ""
 
     def _build_time_section(self) -> str:
         """Local date and time, as of the moment this prompt is built.

@@ -36,6 +36,9 @@ def signal_handler(sig, frame):
     logger.info("Exiting cleanly (signal received).", "👋")
     clear_ready()
     set_status_led_state("stopping")
+    from core.agenda import scheduler as agenda
+
+    agenda.stop()
     from core.devices import stop_active_device
 
     stop_active_device()
@@ -86,6 +89,9 @@ def main():
 
         threading.Thread(target=start_service, daemon=True).start()
         start_active_device()
+        from core.agenda import scheduler as agenda
+
+        agenda.start()
         mark_ready()
         from billy_runtime.worker import ready as report_runtime_ready
 
@@ -102,6 +108,9 @@ def run():
         traceback.print_exc()
         clear_ready()
         set_status_led_state("error")
+        from core.agenda import scheduler as agenda
+
+        agenda.stop()
         from core.devices import stop_active_device
 
         stop_active_device()
